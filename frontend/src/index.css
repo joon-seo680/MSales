@@ -1,0 +1,321 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 디자인 토큰 */
+:root {
+  --bg: #eef1f5;
+  --surface: #ffffff;
+  --surface-alt: #e3e8ee;
+  --border: #d6dce4;
+  --border-strong: #b9c2ce;
+  --text: #17212b;
+  --text-muted: #5b6675;
+  --text-faint: #8994a3;
+  --accent: #b85c2c;
+  --accent-hover: #9c4a21;
+  --accent-soft: #f5e4d8;
+  --focus: #2f6fa8;
+  --ok: #1f8a5f;
+  --ok-soft: #e1f4eb;
+  --warn: #b98900;
+  --warn-soft: #fbf0d3;
+  --danger: #c0392b;
+  --danger-soft: #fbe6e3;
+  --info: #2f6fa8;
+  --info-soft: #e4eef7;
+}
+
+@layer base {
+  body {
+    @apply font-sans text-[14px] leading-normal antialiased;
+    background: var(--bg);
+    color: var(--text);
+    word-break: keep-all;
+  }
+  main h1 {
+    @apply text-xl font-bold tracking-tight;
+    color: var(--text);
+  }
+  h1, h2, h3 {
+    letter-spacing: -0.01em;
+  }
+  a {
+    @apply transition-colors;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    @apply h-4 w-4;
+    accent-color: var(--accent);
+  }
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .input {
+    @apply w-full rounded-md border px-2.5 py-[7px] text-[13.5px] transition;
+    border-color: var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+  }
+  .input::placeholder {
+    color: var(--text-faint);
+  }
+  .input:focus {
+    outline: none;
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px rgba(47, 111, 168, 0.18);
+  }
+  .input:disabled {
+    @apply cursor-not-allowed;
+    background: #f6f8fa;
+    border-color: var(--border);
+    color: var(--text-muted);
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-3.5 py-[7px]
+      text-[13px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn;
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+  .btn-secondary {
+    @apply btn;
+    background: var(--surface);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--surface-alt);
+  }
+  .btn-danger {
+    @apply btn;
+    background: var(--danger-soft);
+    color: var(--danger);
+  }
+  .btn-danger:hover:not(:disabled) {
+    filter: brightness(0.95);
+  }
+  .card {
+    @apply rounded-[10px] border p-[18px] shadow-sm;
+    background: var(--surface);
+    border-color: var(--border);
+  }
+  .card.p-0 {
+    @apply overflow-hidden;
+  }
+  /* 넓은 표: 카드 안에서 좌우 스크롤 (위 overflow-hidden 보다 우선) */
+  .card.p-0.overflow-x-auto {
+    overflow-x: auto;
+  }
+  .label {
+    @apply mb-[5px] block text-xs font-semibold;
+    color: var(--text-muted);
+  }
+  .table {
+    @apply w-full border-collapse text-[13px];
+  }
+  .table th {
+    @apply whitespace-nowrap px-3.5 py-[9px] text-left text-[11px] font-bold uppercase tracking-[.03em];
+    background: var(--surface-alt);
+    color: var(--text-muted);
+  }
+  /* 제목줄의 엑셀 버튼은 오른쪽 버튼 묶음에 붙인다 (둘 다 ml-auto 라 가운데에 떴음) */
+  [data-excel-slot].ml-auto + .ml-auto {
+    margin-left: 0;
+  }
+  .table td {
+    @apply px-3.5 py-[9px];
+    border-top: 1px solid var(--border);
+  }
+  .table tbody tr:hover {
+    background: #f3f5f8;
+  }
+  /* 코드·숫자 글꼴(font-mono)은 숫자 폭을 맞춰 자릿수가 줄 맞게 */
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+  }
+  /* 숫자 열은 숫자 폭 맞춤 */
+  .table td.text-right,
+  .table th.text-right {
+    @apply font-mono;
+    font-variant-numeric: tabular-nums;
+  }
+  /* 머리글도 그 열의 값과 같은 쪽으로 정렬 (숫자 열 = 오른쪽) */
+  .table th.text-right {
+    text-align: right;
+  }
+  .table th.text-center {
+    text-align: center;
+  }
+  /* 눌러서 고치는 칸: 평소에는 글자처럼, 마우스를 올리면 고칠 수 있다는 표시 */
+  .inline-cell {
+    @apply -mx-1.5 flex min-h-[28px] w-[calc(100%+12px)] items-center rounded px-1.5 py-0.5 text-left;
+    border: 1px dashed transparent;
+    cursor: text;
+  }
+  .po-lines .inline-cell {
+    white-space: nowrap;
+  }
+  .inline-cell:hover {
+    border-color: #cbd5e1;
+    background: #fffbeb;
+  }
+  .badge {
+    @apply inline-flex items-center gap-[5px] whitespace-nowrap rounded-full px-[9px] py-[2.5px] text-[11.5px] font-semibold;
+  }
+  .panel-head {
+    @apply flex items-center justify-between gap-2.5 px-[18px] py-3.5;
+    border-bottom: 1px solid var(--border);
+  }
+  .panel-head h2,
+  .panel-head h3 {
+    @apply text-[14.5px] font-bold;
+  }
+}
+
+/* 상태 배지(rounded px-1.5 py-0.5 text-xs 조합)를 점이 달린 칩으로 */
+span.rounded.text-xs {
+  @apply inline-flex items-center gap-[5px] whitespace-nowrap rounded-full px-[9px] py-[2.5px] text-[11.5px] font-semibold;
+}
+span.rounded.text-xs::before {
+  content: '';
+  @apply h-1.5 w-1.5 flex-none rounded-full;
+  background: currentColor;
+}
+
+/* 탭 버튼(border-b-2 border-blue-600) 굵기 통일 */
+button.border-b-2 {
+  @apply font-semibold;
+}
+
+/* 알림 상자 */
+.bg-amber-50 {
+  background: var(--warn-soft);
+}
+.bg-red-50 {
+  background: var(--danger-soft);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  @apply rounded-full border-2 border-solid border-transparent bg-clip-padding;
+  background-color: var(--border-strong);
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.modal-in {
+  animation: modal-in 0.16s ease-out;
+}
+/* 휴대폰처럼 좁은 화면: 표는 옆으로 밀어 보고, 입력 창의 두 칸 배치는 한 칸으로 */
+@media (max-width: 767px) {
+  /* 목록 표는 한 줄 = 카드 한 장: 첫 칸은 제목, 나머지는 '머리글 이름  값' */
+  main.card-tables .table:not(.table-keep) thead {
+    display: none;
+  }
+  main.card-tables .table:not(.table-keep),
+  main.card-tables .table:not(.table-keep) tbody,
+  main.card-tables .table:not(.table-keep) tr,
+  main.card-tables .table:not(.table-keep) td {
+    display: block;
+    width: 100%;
+  }
+  main.card-tables .table:not(.table-keep) tbody tr {
+    border-top: 1px solid var(--border);
+    padding: 8px 12px;
+  }
+  main.card-tables .table:not(.table-keep) tbody tr:first-child {
+    border-top: 0;
+  }
+  main.card-tables .table:not(.table-keep) td {
+    border: 0;
+    padding: 1px 0;
+    text-align: left !important;
+  }
+  main.card-tables .table:not(.table-keep) td:first-child {
+    font-size: 14px;
+    font-weight: 600;
+    padding-bottom: 3px;
+  }
+  main.card-tables .table:not(.table-keep) td[data-label]:not([data-label='']):not(:first-child) {
+    display: flex;
+    gap: 10px;
+    font-size: 12.5px;
+  }
+  main.card-tables .table:not(.table-keep) td[data-label]:not([data-label='']):not(:first-child)::before {
+    content: attr(data-label);
+    flex: none;
+    min-width: 76px;
+    color: var(--text-faint);
+    font-size: 12px;
+  }
+  /* 빈 칸은 숨김 (값 없는 줄이 길게 늘어지지 않게) */
+  main.card-tables .table:not(.table-keep) td:empty {
+    display: none !important;
+  }
+  /* 휴대폰에서는 엑셀 내려받기 단추를 숨김 (M.SALES) */
+  main.card-tables .xl-download {
+    display: none;
+  }
+  /* 입력 표·집계표는 옆으로 밀어 보기 */
+  main .table.table-keep,
+  main:not(.card-tables) .table {
+    display: block;
+    overflow-x: auto;
+  }
+  main .table.table-keep td,
+  main:not(.card-tables) .table td {
+    white-space: nowrap;
+  }
+  /* 옆으로 밀어 보는 입력 표: 입력 칸이 너무 좁아지지 않게 */
+  main .table.table-keep td .input {
+    min-width: 96px;
+  }
+  .modal-in .grid-cols-2,
+  .modal-in .grid-cols-3,
+  .modal-in .grid-cols-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .modal-in .col-span-2,
+  .modal-in .col-span-3,
+  .modal-in .col-span-4 {
+    grid-column: 1 / -1;
+  }
+  /* 아이폰에서 입력할 때 화면이 확대되지 않게 (16px 미만이면 확대됨) */
+  input.input,
+  select.input,
+  textarea.input {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

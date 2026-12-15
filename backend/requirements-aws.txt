@@ -1,0 +1,4 @@
+# Extra packages for the AWS / Linux server (PostgreSQL, Alembic, S3). Install with requirements.txt.
+alembic==1.20.1
+psycopg[binary]==3.3.10
+boto3==1.44.22

@@ -1,0 +1,22 @@
+# 실제 고객·연락처 개인정보 — 절대 커밋하지 않는다
+sf_migration_Data/
+data_private/
+영업확인용_*/
+*.csv
+
+# 설정·비밀값
+.env
+.env.*
+!.env.example
+
+# 실행 결과
+data/
+logs/
+*.db
+*.db-*
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
