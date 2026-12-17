@@ -349,6 +349,32 @@ class SalesRecentView(Base):
     viewed_at: Mapped[datetime] = mapped_column(UtcDateTime, default=now_utc)
 
 
+class SalesFollow(Base):
+    """사용자가 팔로우하는 자료 (지금은 계정만). 팔로우한 계정의 글을 Chatter 에서 모아 본다."""
+    __tablename__ = "sales_follows"
+    __table_args__ = (UniqueConstraint("user_id", "entity", "entity_id", name="uq_sales_follow"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    entity: Mapped[str] = mapped_column(String(20))  # account
+    entity_id: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=now_utc)
+
+
+class SalesNote(Base):
+    """자료에 붙이는 노트 (제목+본문). 날짜별 활동 기록인 '메모' 활동과 다르다."""
+    __tablename__ = "sales_notes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    target_type: Mapped[str] = mapped_column(String(20), index=True)  # TARGET_TYPES
+    target_id: Mapped[int] = mapped_column(Integer, index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=now_utc)
+    updated_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
 class SalesTarget(Base):
     """월 영업 목표 (수주 금액). owner_id 없으면 팀 전체 목표. 실적 = 그 달 수주한 영업기회 금액 (같은 통화)."""
     __tablename__ = "sales_targets"

@@ -11,7 +11,7 @@ from .. import targets
 from ..audit import log_change
 from ..database import get_db
 from ..deps import PERMISSIONS, require
-from ..models import (SalesGroup, SalesGroupMember, SalesPost, SalesPostComment, SalesPostLike, SalesPostMention, User)
+from ..models import (SalesFollow, SalesGroup, SalesGroupMember, SalesPost, SalesPostComment, SalesPostLike, SalesPostMention, User)
 
 router = APIRouter(prefix="/sales", tags=["영업 Chatter"])
 PAGE = 20
@@ -94,9 +94,9 @@ def people(db: Session = Depends(get_db), _: User = Depends(require("sales.read"
 
 
 @router.get("/posts")
-def list_posts(target_type: str | None = None, target_id: int | None = None, mine: bool = False, post: int | None = None, before: int | None = None,
+def list_posts(target_type: str | None = None, target_id: int | None = None, mine: bool = False, following: bool = False, post: int | None = None, before: int | None = None,
                db: Session = Depends(get_db), me: User = Depends(require("sales.read"))):
-    """글 목록 (새 글 먼저, 20개씩). before: 이 글보다 앞의 글. mine: 나를 부른 글. post: 글 하나만."""
+    """글 목록 (새 글 먼저, 20개씩). before: 이 글보다 앞의 글. mine: 나를 부른 글. following: 내가 팔로우하는 계정의 글. post: 글 하나만."""
     stmt = (select(SalesPost).options(selectinload(SalesPost.comments), selectinload(SalesPost.likes)).order_by(SalesPost.id.desc()))
     if me.role != "admin":
         stmt = stmt.where(_visible(me))
@@ -106,6 +106,9 @@ def list_posts(target_type: str | None = None, target_id: int | None = None, min
         stmt = stmt.where(SalesPost.target_type == target_type, SalesPost.target_id == target_id)
     if mine:
         stmt = stmt.where(SalesPost.id.in_(select(SalesPostMention.post_id).where(SalesPostMention.user_id == me.id)))
+    if following:
+        stmt = stmt.where(SalesPost.target_type == "account", SalesPost.target_id.in_(
+            select(SalesFollow.entity_id).where(SalesFollow.entity == "account", SalesFollow.user_id == me.id)))
     if post:
         stmt = stmt.where(SalesPost.id == post)
     if before:

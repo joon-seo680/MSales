@@ -235,7 +235,7 @@ def account_viewed(cid: int, db: Session = Depends(get_db), me: User = Depends(r
 
 
 @router.get("/accounts/{cid}")
-def get_account(cid: int, db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
+def get_account(cid: int, db: Session = Depends(get_db), me: User = Depends(require("sales.read"))):
     c = _customer(db, cid)
     p = db.get(SalesAccount, cid)
     contacts = db.scalars(select(SalesContact).where(SalesContact.customer_id == cid)
@@ -244,9 +244,10 @@ def get_account(cid: int, db: Session = Depends(get_db), _: User = Depends(requi
                       .order_by(SalesOpportunity.close_date.desc())).all()
     orders = db.scalars(select(SalesOrder).where(SalesOrder.customer_id == cid).order_by(SalesOrder.order_date.desc(), SalesOrder.id.desc())
                         .limit(20)).all()
+    from .sales_account import detail_extra
     from .sales_docs import order_out
     names = _names(db, [p.owner_id if p else None] + [x.owner_id for x in contacts] + [o.owner_id for o in opps])
-    return _account_row(c, p, names, _open_sums(db, [cid])) | _sf_account_extra(db, [(c, p)])[cid] | {
+    return _account_row(c, p, names, _open_sums(db, [cid])) | _sf_account_extra(db, [(c, p)])[cid] | detail_extra(db, c, me) | {
         "customer": customer_out(c),
         "contacts": [_contact_out(x, names) for x in contacts],
         "opportunities": [_opp_out(o, names) for o in opps],
@@ -771,7 +772,9 @@ def list_activities(customer_id: int | None = None, contact_id: int | None = Non
     if open_tasks:
         stmt = stmt.where(SalesActivity.kind == "task", SalesActivity.is_done.is_(False)).order_by(None).order_by(
             SalesActivity.activity_date, SalesActivity.id)
-    return _acts_out(db, db.scalars(stmt).all())
+    rows = db.scalars(stmt).all()
+    sf = sf_owners(db, "Task", rows) | sf_owners(db, "Event", rows)
+    return [x | {"sf_owner_name": sf.get(x["id"])} for x in _acts_out(db, rows)]
 
 
 @router.get("/activities-page")

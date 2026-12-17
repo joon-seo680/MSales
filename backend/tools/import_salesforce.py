@@ -338,7 +338,9 @@ class Importer:
             head = group[0]
             pr = self.prior(head["Id"])
             if pr:
-                c = self.db.get(Customer, pr.erp_id)
+                c = self.db.get(Customer, pr.erp_id) if pr.erp_id else None
+                if c is None:  # 이관 뒤 화면에서 지운 계정 (연결된 자료가 없던 것)
+                    continue
             else:
                 c = self._customer(head, group, by_biz, by_norm, won, cur_count)
             for a in group:
@@ -712,6 +714,17 @@ class Importer:
                                                  ("길이(분)", e["DurationInMinutes"])), e["Description"].strip()) if x) or None
             add("Event", e, "meeting", e["Subject"].strip(), body, kst_date(start or utc(e["CreatedDate"])), start, links)
 
+    def account_files(self):
+        """계정에 붙어 있던 파일·노트의 목록. 백업에 파일 내용이 없어 이름·크기·날짜(노트는 앞부분)만 이관 기록에 남긴다."""
+        docs = {r["ContentDocumentId"]: r for r in self.read("ContentVersion") if r["IsLatest"] == "1" and r["IsDeleted"] != "1"}
+        keep = ("ContentDocumentId", "Title", "PathOnClient", "FileType", "ContentSize", "CreatedDate", "OwnerId")
+        for k in self.read("ContentDocumentLink"):
+            cid, d = self.customer.get(k["LinkedEntityId"]), docs.get(k["ContentDocumentId"])
+            if not cid or not d or k["IsDeleted"] == "1" or self.prior(k["Id"]):
+                continue
+            row = {"Id": k["Id"], "LinkedEntityId": k["LinkedEntityId"], "TextPreview": html.unescape(d["TextPreview"])} | {f: d[f] for f in keep}
+            self.log("ContentDocumentLink", row, "customers", cid, "imported", "목록만 (백업에 파일 내용 없음)")
+
     def run(self):
         self.load_users()
         self.products()
@@ -722,6 +735,7 @@ class Importer:
         self.quotes()
         self.leads()
         self.activities()
+        self.account_files()
         self.db.flush()
 
     def write_report(self):

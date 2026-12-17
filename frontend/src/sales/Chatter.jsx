@@ -154,9 +154,10 @@ function Feed({ params, canPost, target, showTarget, empty }) {
 }
 
 // 상세 화면의 '글' 묶음
-export function PostPanel({ type, id }) {
+export function PostPanel({ type, id, bare }) {
   const { can } = useAuth()
-  return <Section type="post" title="Chatter"><Feed params={{ target_type: type, target_id: id }} target={{ target_type: type, target_id: id }} canPost={can('sales.write')} /></Section>
+  const feed = <Feed params={{ target_type: type, target_id: id }} target={{ target_type: type, target_id: id }} canPost={can('sales.write')} />
+  return bare ? feed : <Section type="post" title="Chatter">{feed}</Section>
 }
 
 export function ChatterPage() {
@@ -169,6 +170,7 @@ export function ChatterPage() {
   const gid = sp.get('group')
   const post = sp.get('post')
   const mine = sp.get('view') === 'mine'
+  const following = sp.get('view') === 'following'
   const w = can('sales.write')
   const loadGroups = () => api('/sales/groups').then(setGroups).catch((e) => setError(e.message))
   const loadG = () => (gid ? api(`/sales/groups/${gid}`).then((x) => { setG(x); setError('') }).catch((e) => { setG(null); setError(e.message) }) : setG(null))
@@ -194,8 +196,9 @@ export function ChatterPage() {
       {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
       <div className="grid gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">
         <div className="card self-start p-0 py-2">
-          {row(!gid && !mine && !post, '모든 글', () => setSp({}))}
+          {row(!gid && !mine && !following && !post, '모든 글', () => setSp({}))}
           {row(mine, '나를 부른 글', () => setSp({ view: 'mine' }))}
+          {row(following, '팔로우하는 계정', () => setSp({ view: 'following' }))}
           <div className="mt-2 border-t px-4 pb-1 pt-3 text-[12px] font-bold" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>그룹 ({groups.length})</div>
           {groups.map((x) => row(String(x.id) === gid, x.name, () => setSp({ group: x.id }), <span className="flex-none text-[11.5px] font-normal text-slate-500">{x.is_private && '비공개 · '}{x.member_count}명{x.joined && ' ✓'}</span>))}
           {!groups.length && <p className="px-4 py-2 text-[12.5px] text-slate-500">그룹이 없습니다.</p>}
@@ -213,7 +216,8 @@ export function ChatterPage() {
           )}
           {gid ? g && <Feed params={{ target_type: 'group', target_id: gid }} target={{ target_type: 'group', target_id: Number(gid) }} canPost={w && (g.joined || can('sales.manage'))} empty={g.joined ? '첫 글을 남겨 보세요.' : '아직 글이 없습니다. 가입하면 글을 쓸 수 있습니다.'} />
             : post ? <><div className="px-4 pt-3 text-[12.5px]"><button className="text-blue-700 hover:underline" onClick={() => setSp({})}>← 모든 글</button></div><Feed params={{ post }} showTarget empty="글이 지워졌거나 볼 수 없는 글입니다." /></>
-              : <Feed params={mine ? { mine: true } : {}} canPost={w && !mine} showTarget empty={mine ? '나를 부른 글이 없습니다.' : undefined} />}
+              : <Feed params={mine ? { mine: true } : following ? { following: true } : {}} canPost={w && !mine && !following} showTarget
+                empty={mine ? '나를 부른 글이 없습니다.' : following ? '팔로우하는 계정에 올라온 글이 없습니다. 계정 화면에서 [팔로우]를 누르면 그 계정의 글이 여기에 모입니다.' : undefined} />}
         </div>
       </div>
       {(modal === 'new' || modal === 'edit') && <GroupForm g={modal === 'edit' ? g : null} onClose={() => setModal(null)} onDeleted={() => { setModal(null); setSp({}); loadGroups() }}

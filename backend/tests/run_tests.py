@@ -43,6 +43,7 @@ SUITES = [
     (["test_25_report_builder"], {}),
     (["test_26_search_dashboard"], {}),
     (["test_27_concurrency"], {}),
+    (["test_32_account_detail"], {}),
     # 시간대: 한국은 새 날·새 달인데 UTC 는 아직 전날·전달인 시각
     (["test_30_kst_midnight"], {"CLOCK_FIXED_UTC": "2026-12-14T15:30:00+00:00"}),  # 한국 12-15 00:30
     (["test_31_kst_month"], {"CLOCK_FIXED_UTC": "2026-12-31T23:59:00+00:00"}),  # 한국 2027-01-01 08:59

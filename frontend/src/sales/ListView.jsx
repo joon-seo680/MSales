@@ -116,16 +116,21 @@ function FilterPanel({ id: pid, columns, rows, filters, setFilter }) {
 }
 
 // name: 기억할 때 쓰는 이름(sales-leads 등). columns: 열 정의(listCalc.js). cells: 열마다 칸 내용.
-// views: { key, label, group, params 서버 조건, prep 받은 뒤 거르기, sort 처음 정렬(null = 받은 순서, 이름은 sortLabel), filter 거르는 기준 안내, empty 빈 안내, render 다른 화면 }
-export default function ListView({ name, type, url, views, columns, cells, haystack, searchHint, defaultSort, startView, numbered, empty, children }) {
+// views: { key, label, group, params 서버 조건, prep 받은 뒤 거르기, sort 처음 정렬(null = 받은 순서, 이름은 sortLabel), filter 거르는 기준 안내, empty 빈 안내, columns 이 목록만의 열, render 다른 화면 }
+export default function ListView({ name, type, url, views, columns: baseColumns, cells, haystack, searchHint, defaultSort, startView, numbered, empty, children }) {
   const { user } = useAuth()
   const linked = urlQ() // 전체 검색에서 넘어오면 모든 자료에서 그 검색어로만 찾는다
   const [viewKey, setViewKey] = useState(() => startView || (linked ? 'all' : remember.get(`${name}:view`)) || views[0].key)
   const view = views.find((v) => v.key === viewKey) ?? views[0]
+  const columns = view.columns ?? baseColumns
   const [q, setQState] = useState(() => linked || remember.get(`${name}:q`) || '')
   const [filters, setFilters] = useState(() => (linked ? {} : remember.json(`${name}:filters`, {})))
   const [showFilters, setShowFilters] = useState(() => !linked && Object.values(remember.json(`${name}:filters`, {})).some(isOn))
-  const firstSort = (v) => remember.json(`${name}:sort:${v.key}`, v.sort === undefined ? defaultSort : v.sort)
+  const firstSort = (v) => {
+    const first = v.sort === undefined ? defaultSort : v.sort
+    const s = remember.json(`${name}:sort:${v.key}`, first)
+    return s && !(v.columns ?? baseColumns).some((c) => c.key === s.key) ? first : s // 기억한 열이 이 목록에 없으면 처음 정렬로
+  }
   const [sort, setSortState] = useState(() => firstSort(view))
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')

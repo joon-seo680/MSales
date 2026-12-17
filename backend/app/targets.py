@@ -1,13 +1,13 @@
 """첨부파일·글이 붙는 자료(TARGET_TYPES) 공통: 종류 → 표, 이름 찾기, 지울 때 처리.
 
 sales_files·sales_posts 는 (종류, id) 로 가리키므로 DB 외래키가 지켜 주지 않는다. 그래서 여기서 대신 지킨다:
-첨부파일이 있으면 자료를 지우지 못하게 막고, 글은 함께 지운다.
+첨부파일이 있으면 자료를 지우지 못하게 막고, 글·노트·팔로우는 함께 지운다.
 """
 from fastapi import HTTPException
 from sqlalchemy import delete, event, func, select
 from sqlalchemy.orm import Session
 
-from .models import (Customer, Material, SalesCase, SalesContact, SalesFile, SalesGroup, SalesLead, SalesOpportunity, SalesOrder, SalesPost,
+from .models import (Customer, Material, SalesCase, SalesContact, SalesFile, SalesFollow, SalesGroup, SalesLead, SalesNote, SalesOpportunity, SalesOrder, SalesPost,
                      SalesPostComment, SalesPostLike, SalesPostMention, SalesProject, SalesQuote)
 
 MODELS = {"account": Customer, "contact": SalesContact, "lead": SalesLead, "opportunity": SalesOpportunity, "quote": SalesQuote,
@@ -65,3 +65,5 @@ def _on_delete(db: Session, _ctx, _instances) -> None:
             if db.scalar(select(func.count()).select_from(SalesFile).where(SalesFile.target_type == t, SalesFile.target_id == obj.id)):
                 raise HTTPException(409, "첨부파일이 있어 삭제할 수 없습니다. 첨부파일을 먼저 지우세요.")
             delete_posts(db, t, obj.id)
+            db.execute(delete(SalesNote).where(SalesNote.target_type == t, SalesNote.target_id == obj.id))
+            db.execute(delete(SalesFollow).where(SalesFollow.entity == t, SalesFollow.entity_id == obj.id))

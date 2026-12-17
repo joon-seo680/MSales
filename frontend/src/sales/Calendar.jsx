@@ -96,14 +96,15 @@ function Chip({ x, onOpen }) {
   )
 }
 
-function EventForm({ event: ev, day, meta, me, canWrite, onClose, onSaved }) {
+// customerId: 새 일정에 미리 고를 계정
+export function EventForm({ event: ev, day, customerId, meta, me, canWrite, onClose, onSaved }) {
   const accounts = useAccountOptions()
   const [opps, setOpps] = useState([])
   const [f, setF] = useState(() => ({
     title: ev?.title ?? '', description: ev?.description ?? '', location: ev?.location ?? '', all_day: ev?.all_day ?? false,
     start_date: ev?.start_date ?? day, end_date: ev?.end_date ?? day,
     start_at: ev && !ev.all_day ? toKstInput(ev.start_at) : `${ev?.start_date ?? day}T10:00`, end_at: ev && !ev.all_day ? toKstInput(ev.end_at) : `${ev?.start_date ?? day}T11:00`,
-    customer_id: ev?.customer_id ? String(ev.customer_id) : '', opportunity_id: ev?.opportunity_id ? String(ev.opportunity_id) : '',
+    customer_id: String(ev?.customer_id ?? customerId ?? ''), opportunity_id: ev?.opportunity_id ? String(ev.opportunity_id) : '',
     owner_id: ev ? (ev.owner_id ? String(ev.owner_id) : '') : me.role === 'sales' ? String(me.id) : '',
   }))
   const [error, setError] = useState('')

@@ -9,7 +9,8 @@ import Logs from './pages/Logs'
 import Account from './pages/Account'
 import SalesLayout from './sales/SalesLayout'
 import { SalesHome } from './sales/SalesPages'
-import { AccountDetail, AccountList } from './sales/Accounts'
+import { AccountList } from './sales/Accounts'
+import { AccountDetail, AccountRelated } from './sales/AccountDetail'
 import { ContactDetail, ContactList } from './sales/Contacts'
 import { OppDetail, OppList } from './sales/Opportunities'
 import { ProductDetail, ProductList } from './sales/Products'
@@ -52,7 +53,7 @@ const HomeOrDeals = () => (useAuth().can('sales.read') ? <SalesHome /> : <Naviga
 
 // [주소, 화면, 권한]. 권한을 안 적으면 sales.read (영업 자료)
 const PAGES = [
-  ['accounts', <AccountList />], ['accounts/:id', <AccountDetail />],
+  ['accounts', <AccountList />], ['accounts/:id', <AccountDetail />], ['accounts/:id/:list', <AccountRelated />],
   ['contacts', <ContactList />], ['contacts/:id', <ContactDetail />],
   ['opportunities', <OppList />], ['opportunities/:id', <OppDetail />],
   ['leads', <LeadList />], ['leads/:id', <LeadDetail />],

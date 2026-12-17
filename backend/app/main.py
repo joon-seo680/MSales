@@ -15,7 +15,7 @@ from .clock import today_kst
 from .database import Base, SessionLocal, engine, is_sqlite
 from .models import AppSetting, User
 from .routers import (
-    auth, customers, export, logs, materials, sales, sales_calendar, sales_chatter, sales_deals, sales_docs, sales_exportdocs,
+    auth, customers, export, logs, materials, sales, sales_account, sales_calendar, sales_chatter, sales_deals, sales_docs, sales_exportdocs,
     sales_files, sales_import, sales_insight, sales_mgmt, sales_reportbuilder, sales_search, sales_service, sales_team, users,
 )
 from .security import hash_password
@@ -85,7 +85,7 @@ def _operational_error(_: Request, e: OperationalError):
 
 
 # 화면 주소와 겹치는 것이 없도록 새 기능은 저마다 다른 경로를 쓴다 (목록은 MERGE_NOTES.md 3번)
-for r in (auth, users, logs, export, customers, materials, sales, sales_docs, sales_mgmt, sales_service, sales_import, sales_insight, sales_team,
+for r in (auth, users, logs, export, customers, materials, sales, sales_account, sales_docs, sales_mgmt, sales_service, sales_import, sales_insight, sales_team,
           sales_deals, sales_exportdocs, sales_files, sales_reportbuilder, sales_calendar, sales_chatter, sales_search):
     app.include_router(r.router, prefix="/api")
 

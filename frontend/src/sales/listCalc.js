@@ -13,6 +13,12 @@ export function choices(rows, col) {
   return [...n].sort((a, b) => (a[0] === NONE) - (b[0] === NONE) || b[1] - a[1] || coll.compare(a[0], b[0]))
 }
 
+// 소유자 별칭. Salesforce 목록처럼 성을 뺀 이름: John Doe → John, 홍길동 → 길동
+export const aliasOf = (name) => {
+  const n = String(name ?? '').trim()
+  return /^[가-힣]{3,4}$/.test(n) ? n.slice(1) : n.split(' ')[0]
+}
+
 export const isOn = (v) => (v && typeof v === 'object' ? !!(v.from || v.to) : !!String(v ?? '').trim())
 
 function pass(col, r, v) {

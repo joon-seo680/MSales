@@ -35,6 +35,7 @@ export const OBJ = {
   project: { label: '프로젝트', icon: 'layers', color: '#0f8b8d' },
   post: { label: 'Chatter·그룹', icon: 'users', color: '#2f6fa8' },
   search: { label: '검색', icon: 'search', color: '#475569' },
+  note: { label: '노트', icon: 'pencil', color: '#b0186a' },
   file: { label: '파일', icon: 'doc', color: '#475569' },
   setting: { label: '관리', icon: 'cog', color: '#475569' },
 }
@@ -70,7 +71,7 @@ export const moneys = (m) => {
 }
 
 // 전화번호: 휴대폰에서 누르면 바로 전화
-export const Tel = ({ n }) => (n ? <a className="whitespace-nowrap text-blue-700 hover:underline" href={`tel:${String(n).replace(/[^0-9+]/g, '')}`}>{n}</a> : null)
+export const Tel = ({ n, color = 'text-blue-700' }) => (n ? <a className={`whitespace-nowrap ${color} hover:underline`} href={`tel:${String(n).replace(/[^0-9+]/g, '')}`}>{n}</a> : null)
 export const fmtDate = kstDate // 날짜는 그대로, 시각이면 한국 날짜로
 
 // 전역 검색의 '모두 보기'로 들어오면(?q=…) 그 검색어로 전체에서 찾는다 (담당·상태 거르기는 풀고 시작)

@@ -41,21 +41,28 @@ SNU 영업관리 앱의 기능을 main(mmfg-erp)과 같은 스택·이름·값�
   - 서류: `sales_quote_terms`, `sales_quote_packing`, `sales_doc_issues`
   - 파일·보고서: `sales_files`, `sales_saved_reports`
   - 일정: `sales_events`, `sales_projects`
-  - 목록: `sales_recent_views`(사용자별 최근 조회. 리드·계정·기회)
+  - 목록: `sales_recent_views`(사용자별 최근 조회. 리드·계정·기회), `sales_follows`(팔로우), `sales_notes`(노트)
   - 글: `sales_groups`, `sales_group_members`, `sales_posts`, `sales_post_comments`, `sales_post_likes`, `sales_post_mentions`
 - **이관**: `salesforce_imports` 표와 `backend/tools/import_salesforce.py` 는 kyw 의 도구(main 의 0012)를 옮긴 것이다. 규칙은 같고 시각만 UTC 로 넣는다. 합칠 때는 main 것을 쓴다.
 - **리드 목록** (형준 2026-12-16, Salesforce 목록과 같게)
-  - 열 순서: 작성 일자·회사·국가·이름·리드 소스·소유자·리드 상태·최종 수정 일자·소유자 읽지 않음. 상태 값과 라벨은 main 그대로다(`접촉중` 등).
+  - 열 순서: 작성 일자·회사·국가·이름·리드 소스·소유자·리드 상태·최종 수정 일자·소유자 읽지 않음. 최근 조회 항목만 이름·직급·회사·전화·휴대폰·이메일·리드 상태·소유자 별칭 순이다(`RECENT_COLUMNS`). 상태 값과 라벨은 main 그대로다(`접촉중` 등).
   - 상태 탭 대신 목록 이름을 눌러 고른다. 영업도 '내 것'이 아니라 전체로 시작한다.
   - 열 제목을 누르면 오름차순·내림차순이 바뀐다. 검색은 모든 열에서 찾고, 열별 필터도 있다. 목록을 한 번에 받아 화면에서 계산한다(공통 `ListView.jsx`·`listCalc.js`, 열 정의는 `leadColumns.js`·`accountColumns.js`·`oppColumns.js`). 5,000건을 넘으면 서버로 옮겨야 한다.
   - 담당자가 빈 이관 리드는 `salesforce_imports.sf_owner_name` 을 회색으로 보여 준다.
   - `GET leads` 에 `view=recent|unread`, `status=all`. `POST leads/{id}/viewed` 가 최근 조회와 읽음을 기록한다.
   - main 의 '전체' 탭은 빈 값이 전송되지 않아 진행 중만 나온다. 리드는 `all` 로 고쳤고, 고객 문의(`Cases.jsx`)에는 아직 남아 있다.
 - **계정 목록** (형준 2026-12-16, Salesforce '모든 계정'과 같게)
-  - 열: 계정 레코드 유형·업체명·국가·계정 소유자 별칭·최종 수정 일자·사업부·마지막 활동·소유자 이름·직원 수. 보기는 모든 계정·최근 조회·내 계정·해외·국내·경쟁사·신규 등록·휴면.
+  - 열: 계정 레코드 유형·업체명·국가·계정 소유자 별칭·최종 수정 일자·사업부·마지막 활동·소유자 이름·직원 수. 최근 조회 항목만 Salesforce 처럼 업체명·국가·사업부·계정 레코드 유형·전화·마지막 활동·계정 소유자 별칭 순이다(`RECENT_COLUMNS`). 보기는 모든 계정·최근 조회·내 계정·해외·국내·경쟁사·신규 등록·휴면.
   - **새 칸은 만들지 않았다.** 레코드 유형과 마지막 활동은 `salesforce_imports.raw`, 사업부는 이관 때 설명에 넣은 `사업부: X` 줄에서 읽는다. 그래서 유형·사업부를 화면에서 따로 고칠 수 없다. 고치게 하려면 `sales_accounts` 에 칸을 더해야 한다.
   - 백업에 레코드 유형 이름표가 없다. 고객·경쟁사만 확인했고 나머지 세 개는 '유형 미확인 A·B·C'로 나온다(`SF_RECORD_TYPES`). 영업부에서 이름을 받아 적는다.
   - `GET accounts?view=all|recent`, `POST accounts/{id}/viewed`. `view` 를 안 주면 main 과 같은 응답이다.
+- **계정 상세** (형준 2026-12-17, Salesforce 계정 화면과 같게. `AccountDetail.jsx`·`Timeline.jsx`·`RowMenu.jsx`, 서버 `sales_account.py`)
+  - 왼쪽 관련됨(중복 안내, 기회·연락처·파일·노트·견적·수주·프로젝트·VOC 카드, 6개까지 + 모두 보기)·세부 사항, 오른쪽 활동(달마다 묶음, 일정 포함)·Chatter.
+  - **새 표 2개** (0004): `sales_follows`(사용자별 팔로우), `sales_notes`(제목+본문). 사용자가 2026-12-17 승인했다. 팔로우한 계정의 글은 Chatter '팔로우하는 계정'에 모인다.
+  - **권한이 main 과 다르다** (사용자 결정): 영업(`sales.write`)이 `PUT accounts/{id}` 로 고객 기본정보(이름·주소·전화·사업자번호 등, `EDITABLE`)를 고치고 `DELETE accounts/{id}` 로 지운다. main 은 `customer.write`(관리자·구매·회계)만 된다. 결제조건·서류 설정은 여기서도 못 고친다. 합칠 때 main 작업자와 정한다.
+  - 삭제는 연결된 자료가 하나도 없을 때만 된다. 합칠 때 M.MFG 쪽 연결(출고·미수금 등)을 `LINKED` 에 더해야 한다.
+  - 백업에 파일 내용이 없어 계정에 붙은 파일 250개·노트 69개의 목록만 `salesforce_imports`(`ContentDocumentLink`)에 넣었다. 노트는 앞 255자까지다.
+  - 넣지 않은 것: 원화 환산 금액(통화는 환산하지 않는 규칙), 계정 계층(백업의 상위 계정이 모두 비어 있음).
 - **기회 목록·상세** (형준 2026-12-16, 예전 앱과 같게)
   - 보기: 기회 파이프라인(처음)·수주·내 기회·이번 달·다음 달·마감일 초과·모든 기회·최근 조회. 칸반은 보기 중 하나로 옮겼다. 단계 값과 이름은 main 그대로다.
   - 상세: 화살표 단계 막대, 세부 정보·제품·활동·단계 이력 탭. `GET opportunities/{id}/history` 는 변경 이력에서 만든다. Salesforce 의 옛 단계 이력은 백업에 없다.

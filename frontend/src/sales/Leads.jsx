@@ -7,9 +7,10 @@ import ActivityPanel from './Activities'
 import { FileSection } from './Files'
 import { PostPanel } from './Chatter'
 import ListView, { When } from './ListView'
-import { COLUMNS, haystack } from './leadColumns'
+import { aliasOf } from './listCalc'
+import { COLUMNS, RECENT_COLUMNS, haystack } from './leadColumns'
 import {
-  Badge, Field, OwnerSelect, RecordHeader, addDays, fmtDate, todayStr, useMeta,
+  Badge, Field, OwnerSelect, RecordHeader, Tel, addDays, fmtDate, todayStr, useMeta,
 } from './common'
 
 // 리드(잠재고객): 신규 → 접촉중 → 적격 → [전환] 거래처·연락처·영업기회 / 부적격
@@ -21,7 +22,7 @@ export const LeadBadge = ({ x }) => <Badge cls={LEAD_COLOR[x.status]}>{x.status_
 const VIEWS = [
   { key: 'open', label: '모든 진행 중인 리드', group: '목록 보기', params: { status: 'open' } },
   { key: 'all', label: '모든 리드', group: '목록 보기', params: { status: 'all' } },
-  { key: 'recent', label: '최근 조회 항목', group: '목록 보기', params: { status: 'all', view: 'recent' }, sort: null, sortLabel: '최근 조회 순', empty: '아직 열어 본 리드가 없습니다. 리드를 열면 여기에 최근 순으로 쌓입니다.' },
+  { key: 'recent', label: '최근 조회 항목', group: '목록 보기', params: { status: 'all', view: 'recent' }, columns: RECENT_COLUMNS, sort: null, sortLabel: '최근 조회 순', empty: '아직 열어 본 리드가 없습니다. 리드를 열면 여기에 최근 순으로 쌓입니다.' },
   { key: 'unread', label: '내 읽지 않은 리드', group: '목록 보기', params: { status: 'open', view: 'unread' }, empty: '내가 담당하는 리드 중 읽지 않은 것이 없습니다.' },
   { key: 'new', label: '신규 리드', group: '상태별', params: { status: 'new' } },
   { key: 'working', label: '접촉중 리드', group: '상태별', params: { status: 'working' } },
@@ -36,7 +37,7 @@ function useLeadMeta() {
   return m
 }
 
-// 열 순서는 Salesforce '모든 진행 중인 리드' 목록과 같다 (leadColumns.js)
+// 열 순서는 Salesforce 목록과 같다. '최근 조회 항목'만 열이 다르다 (leadColumns.js)
 const CELLS = {
   created_at: (r) => <td key="created_at"><When v={r.created_at} /></td>,
   company: (r) => <td key="company" className="max-w-[185px]"><Link className="block truncate text-info hover:underline" title={r.company} to={`/sales/leads/${r.id}`}>{r.company}</Link></td>,
@@ -44,6 +45,11 @@ const CELLS = {
   name: (r) => <td key="name" className="max-w-[135px]"><Link className="block truncate text-info hover:underline" title={r.name} to={`/sales/leads/${r.id}`}>{r.name}</Link></td>,
   source: (r) => <td key="source" className="whitespace-nowrap">{r.source}</td>,
   owner: (r) => <td key="owner" className="whitespace-nowrap">{r.owner_name ?? (r.sf_owner_name && <span className="text-slate-500" title="Salesforce 의 원래 소유자입니다. 이 앱에는 담당자가 없습니다.">{r.sf_owner_name}</span>)}</td>,
+  title: (r) => <td key="title" className="max-w-[135px] truncate 2xl:max-w-[300px]" title={r.title || undefined}>{r.title}</td>,
+  phone: (r) => <td key="phone" className="max-w-[132px] truncate 2xl:max-w-[200px]" title={r.phone || undefined}><Tel n={r.phone} color="text-info" /></td>,
+  mobile: (r) => <td key="mobile" className="max-w-[132px] truncate 2xl:max-w-[200px]" title={r.mobile || undefined}><Tel n={r.mobile} color="text-info" /></td>,
+  email: (r) => <td key="email" className="max-w-[170px] 2xl:max-w-[300px]">{r.email && <a className="block truncate text-info hover:underline" title={r.email} href={`mailto:${r.email}`}>{r.email}</a>}</td>,
+  owner_alias: (r) => <td key="owner_alias" className="whitespace-nowrap"><span className={r.owner_name ? '' : 'text-slate-500'} title={r.owner_name ?? (r.sf_owner_name ? `${r.sf_owner_name} · Salesforce 의 원래 소유자입니다. 이 앱에는 담당자가 없습니다.` : undefined)}>{aliasOf(r.owner_name ?? r.sf_owner_name)}</span></td>,
   status: (r) => <td key="status"><LeadBadge x={r} /></td>,
   updated_at: (r) => <td key="updated_at"><When v={r.updated_at ?? r.created_at} /></td>,
   is_unread: (r) => <td key="is_unread" className="text-center">{r.is_unread ? '✓' : ''}</td>,

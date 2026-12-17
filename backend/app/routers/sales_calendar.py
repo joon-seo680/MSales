@@ -109,6 +109,15 @@ def calendar(date_from: date, date_to: date, owner_id: int | None = None, db: Se
                        "owner_name": names.get(a.owner_id)} for a, c in tasks]}
 
 
+@router.get("/events")
+def list_events(customer_id: int, db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
+    """계정 하나의 모든 일정 (계정 상세의 활동 기록). 새 것부터."""
+    rows = db.scalars(select(SalesEvent).options(joinedload(SalesEvent.customer), joinedload(SalesEvent.opportunity))
+                      .where(SalesEvent.customer_id == customer_id).order_by(SalesEvent.start_at.desc(), SalesEvent.id.desc()).limit(500)).all()
+    names = _names(db, [e.owner_id for e in rows])
+    return [event_out(e, names) for e in rows]
+
+
 @router.post("/events")
 def add_event(data: EventIn, db: Session = Depends(get_db), me: User = Depends(require("sales.write"))):
     if data.owner_id is None and me.role in SALES_OWNER_ROLES:
