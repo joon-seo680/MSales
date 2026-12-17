@@ -19,7 +19,7 @@ export function Dashboard({ owner }) {
   }, [key, owner])
   if (!d) return null
   const stats = [['새 리드', `${d.leads_new}건`], ['리드 전환', `${d.leads_converted}건`], ['만든 견적', `${d.quotes}건`], ['수주 등록', `${d.orders}건`],
-    ['수주한 영업기회', `${d.won_count}건`, moneys(d.won_amount)], ['수주율', d.win_rate == null ? '-' : `${d.win_rate}%`, `수주 ${d.won_count} · 실주 ${d.lost_count}`]]
+    ['수주한 기회', `${d.won_count}건`, moneys(d.won_amount)], ['수주율', d.win_rate == null ? '-' : `${d.win_rate}%`, `수주 ${d.won_count} · 실주 ${d.lost_count}`]]
   return (
     <div className="mt-3">
       <div className="card p-0">
@@ -34,9 +34,9 @@ export function Dashboard({ owner }) {
       </div>
       <div className="mt-3 grid items-start gap-3 lg:grid-cols-3">
         <Section title="담당자별 수주 (전체)" count={d.top_owners.length}>
-          {d.top_owners.length ? <table className="table"><tbody>{d.top_owners.map((t) => <tr key={t.owner_id ?? 0}><td>{t.owner_name}</td><td className="text-right">{t.count}건</td><td className="text-right">{moneys(t.amount)}</td></tr>)}</tbody></table> : <Empty>이 기간에 수주한 영업기회가 없습니다.</Empty>}
+          {d.top_owners.length ? <table className="table"><tbody>{d.top_owners.map((t) => <tr key={t.owner_id ?? 0}><td>{t.owner_name}</td><td className="text-right">{t.count}건</td><td className="text-right">{moneys(t.amount)}</td></tr>)}</tbody></table> : <Empty>이 기간에 수주한 기회가 없습니다.</Empty>}
         </Section>
-        <Section type="case" title="열린 고객 문의" count={d.cases.reduce((s, c) => s + c.count, 0)} action={<Link className="text-[12.5px] text-blue-700 hover:underline" to="/sales/cases">보기 →</Link>}>
+        <Section type="case" title="열린 VOC" count={d.cases.reduce((s, c) => s + c.count, 0)} action={<Link className="text-[12.5px] text-blue-700 hover:underline" to="/sales/cases">보기 →</Link>}>
           <table className="table"><tbody>{d.cases.map((c) => <tr key={c.status}><td>{c.label}</td><td className="text-right">{c.count}건</td></tr>)}</tbody></table>
         </Section>
         <Section type="project" title="지연된 프로젝트" count={d.projects_delayed} action={<Link className="text-[12.5px] text-blue-700 hover:underline" to="/sales/projects">전체 {d.projects_open}건 →</Link>}>

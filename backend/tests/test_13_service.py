@@ -97,7 +97,7 @@ def xlsx(rows):
 
 
 tpl = call("GET", "/sales/import/contacts/template", token=st, raw=True)
-check(load_workbook(io.BytesIO(tpl)).worksheets[0]["A1"].value == "거래처명 *", "양식 내려받기")
+check(load_workbook(io.BytesIO(tpl)).worksheets[0]["A1"].value == "계정명 *", "양식 내려받기")
 call("GET", "/sales/import/products/template", token=st, expect=404)
 call("POST", "/sales/import/accounts", {"content_b64": xlsx([["아무거나"], ["x"]])}, token=st, expect=400)  # 제목 줄 없음
 

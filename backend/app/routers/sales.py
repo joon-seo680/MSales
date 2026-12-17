@@ -4,23 +4,25 @@
   영업은 새 거래처 등록과 영업정보(담당 영업·업종·등급 등, sales_accounts)만 바꾼다.
 - 영업 담당자끼리는 서로의 자료를 함께 본다 (목록 기본값만 '내 것').
 """
+import json
+import re
 from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select, true
+from sqlalchemy import delete, func, or_, select, true
 from sqlalchemy.orm import Session
 
-from .. import config
+from .. import config, countries
 from ..audit import log_change
 from ..clock import now_utc, today_kst
 from ..database import get_db
 from ..deletion import hard_delete
 from ..deps import PERMISSIONS, SALES_OWNER_ROLES, require
-from ..models import (ACCOUNT_RATINGS, ACCOUNT_TYPES, ACTIVITY_KINDS, CURRENCIES, NON_STOCK_TYPES, OPP_CLOSED, OPP_STAGES, Customer,
+from ..models import (ACCOUNT_RATINGS, ACCOUNT_TYPES, ACTIVITY_KINDS, CURRENCIES, NON_STOCK_TYPES, OPP_CLOSED, OPP_STAGES, ChangeLog, Customer,
                       Material, SalesAccount, SalesActivity, SalesCase, SalesContact, SalesLead, SalesOpportunity,
-                      SalesOpportunityLine, SalesOrder, User)
+                      SalesOpportunityLine, SalesOrder, SalesRecentView, SalesforceImport, User)
 from .customers import CustomerIn, _apply as apply_customer, to_out as customer_out
 
 router = APIRouter(prefix="/sales", tags=["영업"])
@@ -41,13 +43,35 @@ def _owner_ok(db: Session, owner_id: int | None, current: int | None = None) -> 
 def _customer(db: Session, cid: int) -> Customer:
     c = db.get(Customer, cid)
     if not c:
-        raise HTTPException(404, "거래처를 찾을 수 없습니다.")
+        raise HTTPException(404, "계정을 찾을 수 없습니다.")
     return c
 
 
 def _names(db: Session, ids) -> dict[int, str]:
     ids = {i for i in ids if i}
     return dict(db.execute(select(User.id, User.name).where(User.id.in_(ids))).all()) if ids else {}
+
+
+def touch_recent(db: Session, me: User, entity: str, entity_id: int) -> None:
+    """내 '최근 조회 항목'에 넣는다. 다시 열면 시각만 바뀐다."""
+    V = SalesRecentView
+    v = db.scalar(select(V).where(V.user_id == me.id, V.entity == entity, V.entity_id == entity_id))
+    if v:
+        v.viewed_at = now_utc()
+    else:
+        db.add(V(user_id=me.id, entity=entity, entity_id=entity_id))
+
+
+def sf_owners(db: Session, sf_object: str, rows) -> dict[int, str]:
+    """담당자가 빈 이관 자료(리드·기회)의 원래 Salesforce 소유자 이름 (퇴사자라 ERP 사용자와 연결되지 않은 경우)."""
+    ids = {x.id for x in rows if not x.owner_id}
+    if not ids:
+        return {}
+    I = SalesforceImport
+    stmt = select(I.erp_id, I.sf_owner_name).where(I.sf_object == sf_object, I.result == "imported", I.sf_owner_name.is_not(None))
+    if len(ids) == 1:
+        stmt = stmt.where(I.erp_id == next(iter(ids)))
+    return {i: n for i, n in db.execute(stmt) if i in ids}
 
 
 # ---------- 기준 (단계·종류·담당자 목록) ----------
@@ -95,7 +119,7 @@ def _profile_out(p: SalesAccount | None) -> dict:
 
 def _apply_profile(db: Session, p: SalesAccount, data: ProfileIn) -> None:
     if data.account_type and data.account_type not in ACCOUNT_TYPES:
-        raise HTTPException(400, "거래처 유형을 확인하세요.")
+        raise HTTPException(400, "계정 유형을 확인하세요.")
     if data.rating and data.rating not in ACCOUNT_RATINGS:
         raise HTTPException(400, "등급을 확인하세요.")
     _owner_ok(db, data.owner_id, p.owner_id)
@@ -126,10 +150,54 @@ def _account_row(c: Customer, p: SalesAccount | None, names: dict, sums: dict) -
     return base | prof | {"owner_name": names.get(prof["owner_id"])} | sums.get(c.id, {"open_count": 0, "open_amount": {}})
 
 
+# Salesforce 의 계정 레코드 유형. 백업에 유형 이름표(RecordType)가 없어, 화면으로 확인한 것만 이름을 적는다.
+SF_RECORD_TYPES = {"0122x000000cmZk": "고객", "0122x000000cmZp": "경쟁사",
+                   "0122x000000cnoK": "유형 미확인 A", "0122x000000V1Kv": "유형 미확인 B", "0122x000000cpDV": "유형 미확인 C"}
+DIVISION_LINE = re.compile(r"^사업부: *(\S.*?) *$", re.M)  # 이관할 때 설명에 한 줄로 넣었다 (docs/08_매핑표.md)
+
+
+def _sf_account_extra(db: Session, rows: list[tuple[Customer, SalesAccount | None]]) -> dict[int, dict]:
+    """Salesforce 계정 목록에만 있던 열: 계정 레코드 유형·사업부·마지막 활동·원래 소유자·국가.
+    유형·원래 소유자는 이관 기록의 원본에서 읽고, 이 앱에서 만든 계정은 영업정보의 유형을 쓴다."""
+    I, A = SalesforceImport, SalesActivity
+    one = rows[0][0].id if len(rows) == 1 else None
+    stmt = select(I.erp_id, I.result, I.sf_owner_name, I.raw).where(I.sf_object == "Account", I.erp_table == "customers")
+    # 이관한 활동은 원본의 '마지막 활동'에 이미 들어 있으므로, 이 앱에서 기록한 것만 센다
+    moved = select(I.erp_id).where(I.erp_table == "sales_activities", I.erp_id.is_not(None))
+    acts = (select(A.customer_id, func.max(A.activity_date)).where(A.is_done.is_(True), A.customer_id.is_not(None), A.id.not_in(moved))
+            .group_by(A.customer_id))
+    if one is not None:
+        stmt, acts = stmt.where(I.erp_id == one), acts.where(A.customer_id == one)
+    sf: dict[int, dict] = {}
+    for cid, result, owner, raw in db.execute(stmt.order_by(I.id)):
+        o, raw = sf.setdefault(cid, {"type": None, "owner": None, "last": ""}), json.loads(raw or "{}")
+        if result == "imported" or not o["type"]:  # 같은 이름으로 합친 계정은 대표 계정 것
+            o["type"], o["owner"] = raw.get("RecordTypeId"), owner
+        o["last"] = max(o["last"], (raw.get("LastActivityDate") or "")[:10])
+    last = {cid: d.isoformat() for cid, d in db.execute(acts)}
+    out = {}
+    for c, p in rows:
+        o = sf.get(c.id, {})
+        division = DIVISION_LINE.search((p and p.description) or "")
+        country = countries.normalize(c.country) or (None if c.is_foreign else "한국")
+        own_type = ACCOUNT_TYPES.get(p.account_type) if p else None
+        out[c.id] = {
+            "record_type": SF_RECORD_TYPES.get(o["type"], own_type) if o.get("type") else own_type,
+            "division": division and division[1], "last_activity": max(o.get("last") or "", last.get(c.id, "")) or None,
+            "sf_owner_name": None if p and p.owner_id else o.get("owner"),
+            "country_label": country, "country_terms": countries.terms(country),
+            "updated_at": (p and p.updated_at) or c.created_at}
+    return out
+
+
 @router.get("/accounts")
 def list_accounts(q: str | None = None, owner_id: int | None = None, account_type: str | None = None,
-                  rating: str | None = None, include_inactive: bool = False,
-                  db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
+                  rating: str | None = None, include_inactive: bool = False, view: str | None = None,
+                  db: Session = Depends(get_db), me: User = Depends(require("sales.read"))):
+    """view 를 주면 Salesforce 목록의 열을 덧붙인다: all 등록 순 | recent 내가 최근에 연 계정, 최근 순.
+    주지 않으면 이름 순의 기본 정보만 (선택 칸용)."""
+    if view not in (None, "all", "recent"):
+        raise HTTPException(400, "알 수 없는 목록입니다.")
     stmt = (select(Customer, SalesAccount).outerjoin(SalesAccount, SalesAccount.customer_id == Customer.id)
             .order_by(Customer.name))
     if not include_inactive:
@@ -144,10 +212,26 @@ def list_accounts(q: str | None = None, owner_id: int | None = None, account_typ
         stmt = stmt.where(SalesAccount.account_type == account_type)
     if rating:
         stmt = stmt.where(SalesAccount.rating == rating)
+    if view == "all":
+        stmt = stmt.order_by(None).order_by(Customer.id)
+    elif view == "recent":
+        V = SalesRecentView
+        stmt = stmt.join(V, (V.entity == "account") & (V.entity_id == Customer.id) & (V.user_id == me.id)) \
+            .order_by(None).order_by(V.viewed_at.desc(), V.id.desc())
     rows = db.execute(stmt).all()
     names = _names(db, [p.owner_id for _, p in rows if p])
     sums = _open_sums(db)
-    return [_account_row(c, p, names, sums) for c, p in rows]
+    extra = _sf_account_extra(db, rows) if view and rows else {}
+    return [_account_row(c, p, names, sums) | extra.get(c.id, {}) for c, p in rows]
+
+
+@router.post("/accounts/{cid}/viewed")
+def account_viewed(cid: int, db: Session = Depends(get_db), me: User = Depends(require("sales.read"))):
+    """상세를 열었음: 내 '최근 조회 항목'에 넣는다."""
+    _customer(db, cid)
+    touch_recent(db, me, "account", cid)
+    db.commit()
+    return {"ok": True}
 
 
 @router.get("/accounts/{cid}")
@@ -162,7 +246,7 @@ def get_account(cid: int, db: Session = Depends(get_db), _: User = Depends(requi
                         .limit(20)).all()
     from .sales_docs import order_out
     names = _names(db, [p.owner_id if p else None] + [x.owner_id for x in contacts] + [o.owner_id for o in opps])
-    return _account_row(c, p, names, _open_sums(db, [cid])) | {
+    return _account_row(c, p, names, _open_sums(db, [cid])) | _sf_account_extra(db, [(c, p)])[cid] | {
         "customer": customer_out(c),
         "contacts": [_contact_out(x, names) for x in contacts],
         "opportunities": [_opp_out(o, names) for o in opps],
@@ -182,7 +266,7 @@ def create_account(data: AccountIn, db: Session = Depends(get_db), me: User = De
     _apply_profile(db, p, data.profile)
     db.add(p)
     db.flush()
-    log_change(db, me, "customer", c.id, "create", None, customer_out(c), reason="M.SALES 거래처 등록")
+    log_change(db, me, "customer", c.id, "create", None, customer_out(c), reason="M.SALES 계정 등록")
     log_change(db, me, "sales_account", c.id, "create", None, _profile_out(p))
     db.commit()
     return {"id": c.id}
@@ -318,7 +402,7 @@ def contact_active(xid: int, data: ActiveIn, db: Session = Depends(get_db), me: 
 def delete_contact(xid: int, db: Session = Depends(get_db), me: User = Depends(require("sales.write"))):
     x = _get_contact(db, xid)
     hard_delete(db, me, x, "sales_contact", _contact_out(x),
-                "영업기회나 활동에 연결된 연락처라 삭제할 수 없습니다. 대신 [사용중지]를 이용하세요.")
+                "기회나 활동에 연결된 연락처라 삭제할 수 없습니다. 대신 [사용중지]를 이용하세요.")
     return {"ok": True}
 
 
@@ -384,7 +468,7 @@ def _opp_out(o: SalesOpportunity, names: dict | None = None, full: bool = False)
 def _get_opp(db: Session, oid: int) -> SalesOpportunity:
     o = db.get(SalesOpportunity, oid)
     if not o:
-        raise HTTPException(404, "영업기회를 찾을 수 없습니다.")
+        raise HTTPException(404, "기회를 찾을 수 없습니다.")
     return o
 
 
@@ -414,7 +498,7 @@ def _apply_opp(db: Session, o: SalesOpportunity, data: OppIn) -> None:
     if data.contact_id:
         x = _get_contact(db, data.contact_id)
         if x.customer_id != data.customer_id:
-            raise HTTPException(400, "연락처는 같은 거래처의 담당자만 고를 수 있습니다.")
+            raise HTTPException(400, "연락처는 같은 계정의 담당자만 고를 수 있습니다.")
     _owner_ok(db, data.owner_id, o.owner_id)
     cur = (data.currency or "KRW").upper()
     if cur not in CURRENCIES:
@@ -438,9 +522,16 @@ def _apply_opp(db: Session, o: SalesOpportunity, data: OppIn) -> None:
 @router.get("/opportunities")
 def list_opps(q: str | None = None, stage: str | None = None, owner_id: int | None = None, customer_id: int | None = None,
               status: str | None = None,  # open | closed | won | lost
-              close_from: date | None = None, close_to: date | None = None,
-              db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
+              close_from: date | None = None, close_to: date | None = None, view: str | None = None,
+              db: Session = Depends(get_db), me: User = Depends(require("sales.read"))):
+    """view=recent: 내가 최근에 연 기회, 최근 순."""
     stmt = select(SalesOpportunity).join(Customer).order_by(SalesOpportunity.close_date, SalesOpportunity.id)
+    if view == "recent":
+        V = SalesRecentView
+        stmt = stmt.join(V, (V.entity == "opportunity") & (V.entity_id == SalesOpportunity.id) & (V.user_id == me.id)) \
+            .order_by(None).order_by(V.viewed_at.desc(), V.id.desc())
+    elif view:
+        raise HTTPException(400, "알 수 없는 목록입니다.")
     if q:
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(SalesOpportunity.name.ilike(like), Customer.name.ilike(like)))
@@ -461,14 +552,38 @@ def list_opps(q: str | None = None, stage: str | None = None, owner_id: int | No
     if close_to:
         stmt = stmt.where(SalesOpportunity.close_date <= close_to)
     rows = db.scalars(stmt).all()
-    names = _names(db, [o.owner_id for o in rows])
-    return [_opp_out(o, names) for o in rows]
+    names, sf = _names(db, [o.owner_id for o in rows]), sf_owners(db, "Opportunity", rows)
+    return [_opp_out(o, names) | {"sf_owner_name": sf.get(o.id)} for o in rows]
 
 
 @router.get("/opportunities/{oid}")
 def get_opp(oid: int, db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
     o = _get_opp(db, oid)
-    return _opp_out(o, _names(db, [o.owner_id]), full=True)
+    return _opp_out(o, _names(db, [o.owner_id]), full=True) | {"sf_owner_name": sf_owners(db, "Opportunity", [o]).get(o.id)}
+
+
+@router.post("/opportunities/{oid}/viewed")
+def opp_viewed(oid: int, db: Session = Depends(get_db), me: User = Depends(require("sales.read"))):
+    """상세를 열었음: 내 '최근 조회 항목'에 넣는다."""
+    _get_opp(db, oid)
+    touch_recent(db, me, "opportunity", oid)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/opportunities/{oid}/history")
+def opp_history(oid: int, db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
+    """단계 이력: 변경이력에서 단계가 바뀐 줄만, 최근 것부터. 이관 전 Salesforce 이력은 백업에 없다."""
+    _get_opp(db, oid)
+    label = lambda k: OPP_STAGES.get(k, (k,))[0]
+    out = []
+    for g in db.scalars(select(ChangeLog).where(ChangeLog.entity == "sales_opportunity", ChangeLog.entity_id == oid)
+                        .order_by(ChangeLog.id.desc())):
+        before, after = json.loads(g.before or "{}"), json.loads(g.after or "{}")
+        if after.get("stage") and after["stage"] != before.get("stage"):
+            out.append({"id": g.id, "from_label": label(before["stage"]) if before.get("stage") else None, "to_label": label(after["stage"]),
+                        "note": after.get("lost_reason"), "user_name": g.user.name if g.user else None, "created_at": g.created_at})
+    return out
 
 
 @router.post("/opportunities")
@@ -516,8 +631,9 @@ def change_stage(oid: int, data: StageIn, db: Session = Depends(get_db), me: Use
 @router.delete("/opportunities/{oid}")
 def delete_opp(oid: int, db: Session = Depends(get_db), me: User = Depends(require("sales.write"))):
     o = _get_opp(db, oid)
+    db.execute(delete(SalesRecentView).where(SalesRecentView.entity == "opportunity", SalesRecentView.entity_id == oid))
     hard_delete(db, me, o, "sales_opportunity", _opp_out(o),
-                "활동 기록이 있는 영업기회라 삭제할 수 없습니다. 진행하지 않으면 [실주]로 바꾸세요.")
+                "활동 기록이 있는 기회라 삭제할 수 없습니다. 진행하지 않으면 [실주]로 바꾸세요.")
     return {"ok": True}
 
 
@@ -599,19 +715,19 @@ def _apply_act(db: Session, a: SalesActivity, data: ActivityIn) -> None:
     if data.opportunity_id:  # 영업기회에 붙이면 거래처는 그 영업기회의 거래처
         o = _get_opp(db, data.opportunity_id)
         if cid and cid != o.customer_id:
-            raise HTTPException(400, "영업기회의 거래처와 다른 거래처입니다.")
+            raise HTTPException(400, "기회의 계정과 다른 계정입니다.")
         cid = o.customer_id
     if data.contact_id:
         x = _get_contact(db, data.contact_id)
         if cid and cid != x.customer_id:
-            raise HTTPException(400, "연락처의 거래처와 다른 거래처입니다.")
+            raise HTTPException(400, "연락처의 계정과 다른 계정입니다.")
         cid = x.customer_id
     if data.case_id:
         k = db.get(SalesCase, data.case_id)
         if not k:
-            raise HTTPException(400, "고객 문의를 찾을 수 없습니다.")
+            raise HTTPException(400, "VOC를 찾을 수 없습니다.")
         if cid and cid != k.customer_id:
-            raise HTTPException(400, "고객 문의의 거래처와 다른 거래처입니다.")
+            raise HTTPException(400, "VOC의 계정과 다른 계정입니다.")
         cid = k.customer_id
     lead = db.get(SalesLead, data.lead_id) if data.lead_id else None
     if data.lead_id and not lead:
@@ -619,7 +735,7 @@ def _apply_act(db: Session, a: SalesActivity, data: ActivityIn) -> None:
     if lead and lead.status == "converted" and not cid:  # 전환된 리드의 활동은 거래처로
         cid = lead.converted_customer_id
     if not cid and not lead:
-        raise HTTPException(400, "거래처·연락처·영업기회·문의·리드 중 하나에 연결하세요.")
+        raise HTTPException(400, "계정·연락처·기회·VOC·리드 중 하나에 연결하세요.")
     if cid:
         _customer(db, cid)
     for f in ACT_FIELDS:

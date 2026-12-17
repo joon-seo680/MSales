@@ -37,13 +37,13 @@ def search(q: str, per: int = 5, db: Session = Depends(get_db), _: User = Depend
     L, X, O, Q, S, K, A, P = SalesLead, SalesContact, SalesOpportunity, SalesQuote, SalesOrder, SalesCase, SalesActivity, SalesProject
     mat = Material
     specs = [  # (종류, 라벨, 목록 주소, 표·연결, 조건, 정렬, 줄 만들기)
-        ("account", "거래처", "/sales/accounts", select(C), m(C.name, C.legal_name, C.biz_no), C.name,
+        ("account", "계정", "/sales/accounts", select(C), m(C.name, C.legal_name, C.biz_no), C.name,
          lambda r: (r.name, " · ".join(x for x in ("해외" if r.is_foreign else "국내", r.phone) if x), f"/sales/accounts/{r.id}")),
         ("lead", "리드", "/sales/leads", select(L), m(L.name, L.company, L.email, L.phone), L.id.desc(),
          lambda r: (f"{r.company} {r.name}", LEAD_STATUS.get(r.status, r.status), f"/sales/leads/{r.id}")),
         ("contact", "연락처", "/sales/contacts", select(X).join(C, C.id == X.customer_id), m(X.name, X.email, X.phone, X.mobile, C.name), X.name,
          lambda r: (r.name, r.customer.name, f"/sales/contacts/{r.id}")),
-        ("opportunity", "영업기회", "/sales/opportunities", select(O).join(C, C.id == O.customer_id), m(O.name, C.name), O.close_date.desc(),
+        ("opportunity", "기회", "/sales/opportunities", select(O).join(C, C.id == O.customer_id), m(O.name, C.name), O.close_date.desc(),
          lambda r: (r.name, f"{r.customer.name} · {OPP_STAGES.get(r.stage, (r.stage,))[0]}", f"/sales/opportunities/{r.id}")),
         ("quote", "견적", "/sales/quotes", select(Q).join(C, C.id == Q.customer_id), m(Q.quote_no, Q.title, C.name), Q.quote_date.desc(),
          lambda r: (f"{r.quote_no} {r.title or ''}".strip(), f"{r.customer.name} · {QUOTE_STATUS.get(r.status, r.status)}", f"/sales/quotes/{r.id}")),
@@ -51,7 +51,7 @@ def search(q: str, per: int = 5, db: Session = Depends(get_db), _: User = Depend
          lambda r: (r.order_no + (f" ({r.pi_no})" if r.pi_no else ""), f"{r.customer.name} · {ORDER_STATUS.get(r.status, r.status)}", f"/sales/orders/{r.id}")),
         ("product", "제품", "/sales/products", select(mat).where(mat.material_type.not_in(NON_STOCK_TYPES)), m(mat.code, mat.name, mat.spec), mat.name,
          lambda r: (f"{r.code or ''} {r.name}".strip(), r.spec or "", f"/sales/products/{r.id}")),
-        ("case", "고객 문의", "/sales/cases", select(K).join(C, C.id == K.customer_id), m(K.case_no, K.subject, C.name), K.id.desc(),
+        ("case", "VOC", "/sales/cases", select(K).join(C, C.id == K.customer_id), m(K.case_no, K.subject, C.name), K.id.desc(),
          lambda r: (f"{r.case_no} {r.subject}", f"{r.customer.name} · {CASE_STATUS.get(r.status, r.status)}", f"/sales/cases/{r.id}")),
         ("project", "프로젝트", "/sales/projects", select(P), m(P.name), P.id.desc(),
          lambda r: (r.name, PROJECT_STATUS.get(r.status, r.status), f"/sales/projects/{r.id}")),

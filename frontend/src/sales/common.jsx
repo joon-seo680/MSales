@@ -19,13 +19,13 @@ export function useMeta() {
 }
 
 export const OBJ = {
-  account: { label: '거래처', icon: 'building', color: '#7f56d9' },
+  account: { label: '계정', icon: 'building', color: '#7f56d9' },
   contact: { label: '연락처', icon: 'contact', color: '#2e9e8f' },
-  opportunity: { label: '영업기회', icon: 'target', color: '#d9822b' },
+  opportunity: { label: '기회', icon: 'target', color: '#d9822b' },
   product: { label: '제품', icon: 'cube', color: '#5b6bd6' },
   lead: { label: '리드', icon: 'users', color: '#e0679a' },
   forecast: { label: '분석', icon: 'chart', color: '#0f8b8d' },
-  case: { label: '고객 문의', icon: 'inbox', color: '#c2410c' },
+  case: { label: 'VOC', icon: 'inbox', color: '#c2410c' },
   import: { label: '도구', icon: 'layers', color: '#475569' },
   quote: { label: '견적', icon: 'doc', color: '#2f6fa8' },
   order: { label: '수주', icon: 'clipboard', color: '#1f8a5f' },
@@ -33,7 +33,7 @@ export const OBJ = {
   activity: { label: '활동', icon: 'list', color: '#2e9e8f' },
   event: { label: '캘린더', icon: 'calendar', color: '#7f56d9' },
   project: { label: '프로젝트', icon: 'layers', color: '#0f8b8d' },
-  post: { label: '글·그룹', icon: 'users', color: '#2f6fa8' },
+  post: { label: 'Chatter·그룹', icon: 'users', color: '#2f6fa8' },
   search: { label: '검색', icon: 'search', color: '#475569' },
   file: { label: '파일', icon: 'doc', color: '#475569' },
   setting: { label: '관리', icon: 'cog', color: '#475569' },
@@ -58,6 +58,8 @@ export const StageBadge = ({ o }) => (
 
 // 금액: 원화는 '원', 외화는 통화 코드
 export const money = (v, cur = 'KRW') => (cur === 'KRW' ? `${fmtMoney(v, cur)}원` : `${fmtMoney(v, cur)} ${cur}`)
+// Salesforce 모양 금액: USD 2,200.00
+export const moneySf = (v, cur = 'KRW') => `${cur} ${Number(v ?? 0).toLocaleString('ko-KR', cur === 'KRW' || cur === 'JPY' ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
 // 통화 순서는 늘 같게 (원화 먼저)
 export const moneyList = (m) => Object.entries(m ?? {}).filter(([, v]) => v)
   .sort(([a], [b]) => (CURRENCIES.indexOf(a) + 1 || 99) - (CURRENCIES.indexOf(b) + 1 || 99))
@@ -115,13 +117,14 @@ export const ObjIcon = ({ type, size = 36 }) => (
 )
 
 // 목록 화면 머리: 아이콘 · 개체 이름 · 목록 이름 · 오른쪽 버튼
-export function ListHeader({ type, title, children }) {
+export function ListHeader({ type, title, label = OBJ[type].label, note, children }) {
   return (
     <div className="card mb-3 flex flex-wrap items-center gap-3 px-4 py-3.5">
       <ObjIcon type={type} />
       <div className="min-w-0 leading-tight">
-        <div className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>{OBJ[type].label}</div>
+        <div className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>{label}</div>
         <h1 className="text-[18px] font-bold">{title}</h1>
+        {note && <p className="mt-0.5 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>{note}</p>}
       </div>
       <div className="ml-auto flex flex-wrap gap-2">{children}</div>
     </div>
@@ -197,31 +200,28 @@ export function Tabs({ tabs, value, onChange }) {
   )
 }
 
-// 단계 표시줄: 지난 단계는 채움, 현재 단계 강조, 수주는 초록·실주는 빨강. 단계를 누르면 onPick
+// 단계 경로 (Salesforce 의 화살표 막대): 지난 단계는 ✓, 지금 단계는 진하게. 누르면 그 단계로 바꾼다(onPick).
+// 실주는 진행이 아니라 다른 결말이라, 실주일 때 앞 단계를 ✓ 로 칠하지 않는다.
+const CHEVRON = {
+  first: 'polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%)',
+  mid: 'polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%, 12px 50%)',
+  last: 'polygon(0 0, 100% 0, 100% 100%, 0 100%, 12px 50%)',
+}
 export function StagePath({ stages, stage, onPick, busy }) {
-  const open = stages.filter((s) => !s.closed)
-  const closed = stage === 'won' || stage === 'lost'
-  const idx = open.findIndex((s) => s.key === stage)
-  const cells = [...open, { key: closed ? stage : 'closed', label: closed ? stages.find((s) => s.key === stage)?.label : '종료' }]
+  const idx = stages.findIndex((s) => s.key === stage)
   return (
-    <div className="flex w-full overflow-hidden rounded-full border" style={{ borderColor: 'var(--border)' }}>
-      {cells.map((s, i) => {
-        const isLast = i === cells.length - 1
-        const done = closed ? stage === 'won' || !isLast : i < idx
-        const current = closed ? isLast : i === idx
-        let bg = '#f1f4f7'
-        let fg = '#5b6675'
-        if (done) { bg = '#d7e6f3'; fg = '#2f6fa8' }
-        if (current) { bg = stage === 'won' ? 'var(--ok)' : stage === 'lost' ? 'var(--danger)' : 'var(--info)'; fg = '#fff' }
-        if (closed && stage === 'lost' && !isLast) { bg = '#f1f4f7'; fg = '#8994a3' }
+    <div className="flex w-full" role="group" aria-label="단계">
+      {stages.map((s, i) => {
+        const current = i === idx
+        const done = stage !== 'lost' && i < idx
+        const [bg, fg] = current ? [stage === 'lost' ? '#5b6675' : '#14406b', '#fff'] : done ? ['#d7e6f3', '#245a88'] : ['#eef1f5', '#5b6675']
         return (
-          <button key={s.key} type="button" disabled={busy || !onPick || (isLast && !closed)}
-            onClick={() => onPick?.(s.key)}
-            title={isLast && !closed ? '수주·실주는 [종료 처리]로' : `${s.label}(으)로 바꾸기`}
-            className={`flex min-w-0 flex-1 items-center justify-center gap-1 px-2 py-2 text-[12.5px] font-semibold transition ${i ? 'border-l border-white' : ''} ${onPick && !(isLast && !closed) ? 'hover:brightness-95' : ''}`}
-            style={{ background: bg, color: fg }}>
-            {done && !current && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
-            <span className="truncate">{s.label}</span>
+          <button key={s.key} type="button" disabled={busy || !onPick || current} onClick={() => onPick?.(s.key)}
+            aria-current={current ? 'step' : undefined} aria-label={`${s.label}${done ? ' (지남)' : ''}`} title={current || !onPick ? s.label : `${s.label}(으)로 바꾸기`}
+            className={`flex min-w-0 items-center justify-center gap-1.5 py-2.5 text-[13px] font-semibold transition ${i ? '-ml-2.5 pl-5' : 'pl-3'} ${i < stages.length - 1 ? 'pr-4' : 'pr-3'} ${current ? 'flex-[2] sm:flex-1' : 'flex-1'} ${onPick && !current ? 'hover:brightness-95' : ''}`}
+            style={{ background: bg, color: fg, clipPath: CHEVRON[i === 0 ? 'first' : i === stages.length - 1 ? 'last' : 'mid'] }}>
+            {done && <Icon name="check" className="h-3.5 w-3.5 flex-none" />}
+            <span className={`truncate ${current ? '' : 'hidden sm:inline'}`}>{s.label}</span>
           </button>
         )
       })}

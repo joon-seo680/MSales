@@ -4,7 +4,7 @@
 - 목표: 담당자별(비우면 팀) 월 수주 목표, 통화별. 실적 = 그 달 마감(수주)한 영업기회 금액 (같은 통화, 환산 안 함).
 - 예측: 진행 중 영업기회를 단계로 나눠 마감 예정 월별로 합산
     수주(closed) · 확정(commit = 협상) · 유력(best case = 견적+협상) · 전체 파이프라인 · 가중(금액×확률)
-- 보고서: 영업기회·수주·활동을 담당자·단계·월·거래처·경로·제품 등으로 묶어 집계, 엑셀 내려받기.
+- 보고서: 영업기회·수주·활동을 담당자·단계·월·계정·경로·제품 등으로 묶어 집계, 엑셀 내려받기.
 """
 from collections import defaultdict
 from datetime import date
@@ -13,18 +13,20 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 from openpyxl import Workbook
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from .. import excel
+from .. import countries, excel
 from ..audit import log_change
 from ..clock import now_utc, today_kst
 from ..database import get_db
 from ..deletion import hard_delete
 from ..deps import PERMISSIONS, SALES_OWNER_ROLES, require
 from ..models import (ACCOUNT_RATINGS, ACTIVITY_KINDS, CURRENCIES, LEAD_STATUS, OPP_CLOSED, OPP_STAGES, Customer,
-                      SalesAccount, SalesActivity, SalesContact, SalesLead, SalesOpportunity, SalesOrder, SalesTarget, User)
+                      SalesAccount, SalesActivity, SalesContact, SalesLead, SalesOpportunity, SalesOrder, SalesRecentView,
+                      SalesTarget, SalesforceImport, User)
 from .customers import CustomerIn, _apply as apply_customer, to_out as customer_out
+from .sales import DIVISION_LINE, sf_owners, touch_recent
 
 router = APIRouter(prefix="/sales", tags=["영업 관리·분석"])
 
@@ -63,7 +65,7 @@ def _cur(v: str | None) -> str:
 
 
 # ---------- 리드 ----------
-LEAD_FIELDS = ["name", "company", "title", "phone", "mobile", "email", "source", "industry", "rating", "is_foreign",
+LEAD_FIELDS = ["name", "company", "title", "phone", "mobile", "email", "source", "industry", "rating", "is_foreign", "country",
                "description", "owner_id"]
 
 
@@ -78,6 +80,7 @@ class LeadIn(BaseModel):
     industry: str | None = Field(default=None, max_length=100)
     rating: str | None = None
     is_foreign: bool = False
+    country: str | None = Field(default=None, max_length=100)
     description: str | None = None
     owner_id: int | None = None
 
@@ -85,7 +88,8 @@ class LeadIn(BaseModel):
 def lead_out(db: Session, x: SalesLead) -> dict:
     out = {f: getattr(x, f) for f in LEAD_FIELDS} | {
         "id": x.id, "status": x.status, "status_label": LEAD_STATUS.get(x.status, x.status),
-        "unqualified_reason": x.unqualified_reason, "owner_name": _names(db, [x.owner_id]).get(x.owner_id),
+        "unqualified_reason": x.unqualified_reason, "is_unread": x.is_unread,
+        "sf_owner_name": sf_owners(db, "Lead", [x]).get(x.id), "owner_name": _names(db, [x.owner_id]).get(x.owner_id),
         "converted_at": x.converted_at, "converted_customer_id": x.converted_customer_id,
         "converted_contact_id": x.converted_contact_id, "converted_opportunity_id": x.converted_opportunity_id,
         "created_at": x.created_at, "updated_at": x.updated_at}
@@ -104,44 +108,68 @@ def _get_lead(db: Session, lid: int) -> SalesLead:
     return x
 
 
-def _apply_lead(db: Session, x: SalesLead, data: LeadIn) -> None:
+def _apply_lead(db: Session, x: SalesLead, data: LeadIn, me: User) -> None:
     if data.rating and data.rating not in ACCOUNT_RATINGS:
         raise HTTPException(400, "등급을 확인하세요.")
     if data.email and "@" not in data.email:
         raise HTTPException(400, "이메일 주소를 확인하세요.")
     _owner_ok(db, data.owner_id, x.owner_id)
+    if data.owner_id != x.owner_id:  # 남에게 맡기면 그 사람이 열어 볼 때까지 '읽지 않음'
+        x.is_unread = data.owner_id is not None and data.owner_id != me.id
     for f in LEAD_FIELDS:
         setattr(x, f, _clean(getattr(data, f)))
+    x.country = countries.normalize(x.country)
     x.updated_at = now_utc()
 
 
 @router.get("/leads")
 def list_leads(q: str | None = None, status: str | None = "open", owner_id: int | None = None, source: str | None = None,
-               db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
-    """status: open(신규·접촉중·적격) | 각 상태 | 비우면 전체."""
+               view: str | None = None, db: Session = Depends(get_db), me: User = Depends(require("sales.read"))):
+    """status: open(신규·접촉중·적격) | 각 상태 | all 전체 (화면은 빈 값을 보내지 않으므로 all 을 쓴다).
+    view: recent(내가 최근에 연 리드, 최근 순) | unread(내가 담당인데 아직 안 연 진행 중 리드)."""
     stmt = select(SalesLead).order_by(SalesLead.created_at.desc(), SalesLead.id.desc())
     if q:
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(SalesLead.name.ilike(like), SalesLead.company.ilike(like), SalesLead.email.ilike(like),
                               SalesLead.phone.ilike(like), SalesLead.mobile.ilike(like)))
+    if view == "recent":
+        V = SalesRecentView
+        stmt = stmt.join(V, (V.entity == "lead") & (V.entity_id == SalesLead.id) & (V.user_id == me.id)) \
+            .order_by(None).order_by(V.viewed_at.desc(), V.id.desc())
+    elif view == "unread":
+        stmt = stmt.where(SalesLead.owner_id == me.id, SalesLead.is_unread.is_(True))
+    elif view:
+        raise HTTPException(400, "알 수 없는 목록입니다.")
     if status == "open":
         stmt = stmt.where(SalesLead.status.in_(("new", "working", "qualified")))
-    elif status:
+    elif status and status != "all":
         stmt = stmt.where(SalesLead.status == status)
     if owner_id:
         stmt = stmt.where(SalesLead.owner_id == owner_id)
     if source:
         stmt = stmt.where(SalesLead.source == source)
-    rows = db.scalars(stmt.limit(1000)).all()
-    names = _names(db, [x.owner_id for x in rows])
+    rows = db.scalars(stmt.limit(5000)).all()
+    names, sf = _names(db, [x.owner_id for x in rows]), sf_owners(db, "Lead", rows)
     return [{f: getattr(x, f) for f in LEAD_FIELDS} | {
         "id": x.id, "status": x.status, "status_label": LEAD_STATUS.get(x.status, x.status), "owner_name": names.get(x.owner_id),
-        "created_at": x.created_at, "converted_customer_id": x.converted_customer_id} for x in rows]
+        "country_terms": countries.terms(x.country), "sf_owner_name": sf.get(x.id), "is_unread": x.is_unread, "created_at": x.created_at, "updated_at": x.updated_at,
+        "converted_customer_id": x.converted_customer_id} for x in rows]
 
 
 @router.get("/leads/{lid}")
 def get_lead(lid: int, db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
     return lead_out(db, _get_lead(db, lid))
+
+
+@router.post("/leads/{lid}/viewed")
+def lead_viewed(lid: int, db: Session = Depends(get_db), me: User = Depends(require("sales.read"))):
+    """상세를 열었음: 내 '최근 조회 항목'에 넣고, 소유자 본인이면 '읽지 않음'을 푼다 (최종 수정 일자는 그대로)."""
+    x = _get_lead(db, lid)
+    touch_recent(db, me, "lead", lid)
+    if x.owner_id == me.id:
+        x.is_unread = False
+    db.commit()
+    return {"is_unread": x.is_unread}
 
 
 @router.get("/leads/{lid}/matches")
@@ -162,7 +190,7 @@ def create_lead(data: LeadIn, db: Session = Depends(get_db), me: User = Depends(
     if data.owner_id is None and me.role in SALES_OWNER_ROLES:
         data.owner_id = me.id
     x = SalesLead(created_by=me.id, status="new")
-    _apply_lead(db, x, data)
+    _apply_lead(db, x, data, me)
     db.add(x)
     db.flush()
     log_change(db, me, "sales_lead", x.id, "create", None, {f: getattr(x, f) for f in LEAD_FIELDS})
@@ -172,7 +200,7 @@ def create_lead(data: LeadIn, db: Session = Depends(get_db), me: User = Depends(
 
 def _not_converted(x: SalesLead) -> None:
     if x.status == "converted":
-        raise HTTPException(400, "전환된 리드는 고칠 수 없습니다. 거래처·연락처에서 고치세요.")
+        raise HTTPException(400, "전환된 리드는 고칠 수 없습니다. 계정·연락처에서 고치세요.")
 
 
 @router.put("/leads/{lid}")
@@ -180,7 +208,7 @@ def update_lead(lid: int, data: LeadIn, db: Session = Depends(get_db), me: User 
     x = _get_lead(db, lid)
     _not_converted(x)
     before = {f: getattr(x, f) for f in LEAD_FIELDS}
-    _apply_lead(db, x, data)
+    _apply_lead(db, x, data, me)
     log_change(db, me, "sales_lead", x.id, "update", before, {f: getattr(x, f) for f in LEAD_FIELDS})
     db.commit()
     return lead_out(db, x)
@@ -212,6 +240,7 @@ def delete_lead(lid: int, db: Session = Depends(get_db), me: User = Depends(requ
     _not_converted(x)
     if db.scalar(select(SalesActivity.id).where(SalesActivity.lead_id == x.id).limit(1)):
         raise HTTPException(400, "활동 기록이 있는 리드는 삭제할 수 없습니다. 부적격으로 처리하세요.")
+    db.execute(delete(SalesRecentView).where(SalesRecentView.entity == "lead", SalesRecentView.entity_id == x.id))
     hard_delete(db, me, x, "sales_lead", lead_out(db, x))
     return {"ok": True}
 
@@ -236,11 +265,11 @@ def convert_lead(lid: int, data: ConvertIn, db: Session = Depends(get_db), me: U
     if data.customer_id:
         c = db.get(Customer, data.customer_id)
         if not c:
-            raise HTTPException(400, "거래처를 확인하세요.")
+            raise HTTPException(400, "계정을 확인하세요.")
         new_customer = False
     else:
         info = data.customer or CustomerIn(name=x.company, is_foreign=x.is_foreign, phone=x.phone, email=x.email,
-                                           currency="USD" if x.is_foreign else "KRW")
+                                           country=x.country if x.is_foreign else None, currency="USD" if x.is_foreign else "KRW")
         c = Customer()
         apply_customer(db, c, info)
         db.add(c)
@@ -415,9 +444,10 @@ def forecast(months: int = 3, currency: str = "KRW", owner_id: int | None = None
 
 
 # ---------- 보고서 ----------
-OPP_GROUPS = {"owner": "담당자", "stage": "단계", "month": "마감월", "account": "거래처", "source": "경로", "product": "제품"}
-ORDER_GROUPS = {"month": "수주월", "account": "거래처", "owner": "담당자", "product": "제품"}
-ACT_GROUPS = {"owner": "담당자", "kind": "종류", "month": "월"}
+OPP_GROUPS = {"owner": "담당자", "stage": "단계", "month": "마감월", "account": "계정", "source": "경로", "product": "제품"}
+ORDER_GROUPS = {"month": "수주월", "account": "계정", "owner": "담당자", "product": "제품"}
+ACT_GROUPS = {"owner": "담당자", "account": "계정", "month": "월", "kind": "종류"}
+NO_OWNER = "(담당 없음)"
 
 
 def _period(date_from: date | None, date_to: date | None) -> tuple[date, date]:
@@ -433,7 +463,30 @@ def _add(d: dict, cur: str, v) -> None:
     d[cur] = d.get(cur, 0) + float(v or 0)
 
 
-def report_opportunities(db: Session, group: str, a: date, b: date, owner_id: int | None, status: str | None) -> dict:
+def _divisions(db: Session) -> dict[int, str]:
+    """계정 id → 사업부. 이관할 때 영업정보 설명에 적은 '사업부: X' 줄에서 읽는다."""
+    rows = db.execute(select(SalesAccount.customer_id, SalesAccount.description).where(SalesAccount.description.contains("사업부:")))
+    return {i: m[1] for i, d in rows if (m := DIVISION_LINE.search(d))}
+
+
+def _only_accounts(db: Session, stmt, col, customer_id: int | None, division: str | None):
+    """보고서 조건: 계정 하나 또는 사업부."""
+    if customer_id:
+        stmt = stmt.where(col == customer_id)
+    if division:
+        stmt = stmt.where(col.in_([i for i, d in _divisions(db).items() if d == division]))
+    return stmt
+
+
+def _owner_key(owner_id: int | None, names: dict, sf_name: str | None) -> tuple:
+    """담당자별 묶음. 담당자가 비면 원래 Salesforce 소유자(퇴사자)로, 그것도 없으면 '(담당 없음)'."""
+    if owner_id:
+        return owner_id, names.get(owner_id, NO_OWNER)
+    return (f"sf:{sf_name}", sf_name) if sf_name else (0, NO_OWNER)
+
+
+def report_opportunities(db: Session, group: str, a: date, b: date, owner_id: int | None, status: str | None,
+                         customer_id: int | None = None, division: str | None = None) -> dict:
     if group not in OPP_GROUPS:
         raise HTTPException(400, "묶는 기준을 확인하세요.")
     O = SalesOpportunity
@@ -444,13 +497,13 @@ def report_opportunities(db: Session, group: str, a: date, b: date, owner_id: in
         stmt = stmt.where(O.stage.not_in(OPP_CLOSED))
     elif status in ("won", "lost"):
         stmt = stmt.where(O.stage == status)
-    opps = db.scalars(stmt.limit(5000)).all()
-    names = _names(db, [o.owner_id for o in opps])
+    opps = db.scalars(_only_accounts(db, stmt, O.customer_id, customer_id, division).limit(5000)).all()
+    names, sf = _names(db, [o.owner_id for o in opps]), sf_owners(db, "Opportunity", opps)
     stage_order = list(OPP_STAGES)
 
     def key(o):
         if group == "owner":
-            return o.owner_id or 0, names.get(o.owner_id, "(담당 없음)")
+            return _owner_key(o.owner_id, names, sf.get(o.id))
         if group == "stage":
             return stage_order.index(o.stage), OPP_STAGES[o.stage][0]
         if group == "month":
@@ -493,24 +546,25 @@ def report_opportunities(db: Session, group: str, a: date, b: date, owner_id: in
                 _add(g["weighted"], o.currency, round(float(amount or 0) * o.probability / 100, 2))
     if group in ("month", "stage"):
         out = sorted(groups.values(), key=lambda g: g["key"])
-    else:  # 원화 금액 큰 순
-        out = sorted(groups.values(), key=lambda g: (-g["amount"].get("KRW", 0), str(g["label"])))
+    else:  # 원화 금액 큰 순, 같으면(외화만이면) 건수 많은 순
+        out = sorted(groups.values(), key=lambda g: (-g["amount"].get("KRW", 0), -g["count"], str(g["label"])))
     for g in out:
         g["win_rate"] = round(g["won"] * 100 / (g["won"] + g["lost"])) if g["won"] + g["lost"] else None
     rows = [{"id": o.id, "name": o.name, "customer_name": o.customer.name, "stage": o.stage, "stage_label": OPP_STAGES[o.stage][0],
              "amount": float(o.amount or 0), "currency": o.currency, "probability": o.probability, "close_date": o.close_date,
-             "owner_name": names.get(o.owner_id), "source": o.source} for o in opps]
+             "owner_name": names.get(o.owner_id) or sf.get(o.id), "source": o.source} for o in opps]
     return {"group": group, "group_label": OPP_GROUPS[group], "from": a, "to": b, "groups": out, "rows": rows}
 
 
-def report_orders(db: Session, group: str, a: date, b: date, owner_id: int | None) -> dict:
+def report_orders(db: Session, group: str, a: date, b: date, owner_id: int | None, customer_id: int | None = None,
+                  division: str | None = None) -> dict:
     if group not in ORDER_GROUPS:
         raise HTTPException(400, "묶는 기준을 확인하세요.")
     stmt = select(SalesOrder).where(SalesOrder.order_date >= a, SalesOrder.order_date <= b, SalesOrder.status != "cancelled") \
         .order_by(SalesOrder.order_date, SalesOrder.id)
     if owner_id:
         stmt = stmt.where(SalesOrder.owner_id == owner_id)
-    orders = db.scalars(stmt.limit(5000)).all()
+    orders = db.scalars(_only_accounts(db, stmt, SalesOrder.customer_id, customer_id, division).limit(5000)).all()
     names = _names(db, [o.owner_id for o in orders])
     groups: dict = {}
     rows = []
@@ -544,50 +598,64 @@ def report_orders(db: Session, group: str, a: date, b: date, owner_id: int | Non
     return {"group": group, "group_label": ORDER_GROUPS[group], "from": a, "to": b, "groups": out, "rows": rows}
 
 
-def report_activities(db: Session, group: str, a: date, b: date, owner_id: int | None) -> dict:
+def report_activities(db: Session, group: str, a: date, b: date, owner_id: int | None, customer_id: int | None = None,
+                      division: str | None = None) -> dict:
+    """실제로 한 영업활동: 활동일 기준, 메모는 빼고 업무는 완료한 것만."""
     if group not in ACT_GROUPS:
         raise HTTPException(400, "묶는 기준을 확인하세요.")
-    stmt = select(SalesActivity).where(SalesActivity.activity_date >= a, SalesActivity.activity_date <= b)
+    A = SalesActivity
+    stmt = select(A).where(A.activity_date >= a, A.activity_date <= b, A.kind != "note", or_(A.kind != "task", A.is_done.is_(True)))
     if owner_id:
-        stmt = stmt.where(SalesActivity.owner_id == owner_id)
-    acts = db.scalars(stmt).all()
+        stmt = stmt.where(A.owner_id == owner_id)
+    acts = db.scalars(_only_accounts(db, stmt, A.customer_id, customer_id, division)).all()
     names = _names(db, [x.owner_id for x in acts])
+    kinds = {k: v for k, v in ACTIVITY_KINDS.items() if k != "note"}
+    cids = {x.customer_id for x in acts if x.customer_id}
+    accounts = dict(db.execute(select(Customer.id, Customer.name).where(Customer.id.in_(cids))).all()) if group == "account" and cids else {}
     groups: dict = {}
     for x in acts:
         if group == "owner":
-            k, label = x.owner_id or 0, names.get(x.owner_id, "(담당 없음)")
+            k, label = x.owner_id or 0, names.get(x.owner_id, NO_OWNER)
+        elif group == "account":
+            k, label = x.customer_id or 0, accounts.get(x.customer_id, "(계정 없음)")
         elif group == "kind":
-            k, label = list(ACTIVITY_KINDS).index(x.kind) if x.kind in ACTIVITY_KINDS else 99, ACTIVITY_KINDS.get(x.kind, x.kind)
+            k, label = list(kinds).index(x.kind) if x.kind in kinds else 99, kinds.get(x.kind, x.kind)
         else:
             k, label = x.activity_date.strftime("%Y-%m"), x.activity_date.strftime("%Y-%m")
-        g = groups.setdefault(k, {"key": k, "label": label, "count": 0, "done": 0, "open_tasks": 0,
-                                  **{kk: 0 for kk in ACTIVITY_KINDS}})
+        g = groups.setdefault(k, {"key": k, "label": label, "count": 0, "_accounts": set(), **{kk: 0 for kk in kinds}})
         g["count"] += 1
         g[x.kind] = g.get(x.kind, 0) + 1
-        if x.kind == "task" and not x.is_done:
-            g["open_tasks"] += 1
-        else:
-            g["done"] += 1
-    out = sorted(groups.values(), key=lambda g: g["key"] if group != "owner" else -g["count"])
-    return {"group": group, "group_label": ACT_GROUPS[group], "from": a, "to": b, "groups": out, "kinds": ACTIVITY_KINDS}
+        if x.customer_id:
+            g["_accounts"].add(x.customer_id)
+    for g in groups.values():
+        g["accounts"] = len(g.pop("_accounts"))
+    out = sorted(groups.values(), key=lambda g: (-g["count"], str(g["label"])) if group in ("owner", "account") else g["key"])
+    return {"group": group, "group_label": ACT_GROUPS[group], "from": a, "to": b, "groups": out, "kinds": kinds,
+            "total": len(acts), "accounts": len(cids)}
 
 
-def _report(db: Session, kind: str, group: str, date_from, date_to, owner_id, status) -> dict:
+def _report(db: Session, kind: str, group: str, date_from, date_to, owner_id, status, customer_id=None, division=None) -> dict:
     a, b = _period(date_from, date_to)
     if kind == "opportunities":
-        return report_opportunities(db, group, a, b, owner_id, status)
+        return report_opportunities(db, group, a, b, owner_id, status, customer_id, division)
     if kind == "orders":
-        return report_orders(db, group, a, b, owner_id)
+        return report_orders(db, group, a, b, owner_id, customer_id, division)
     if kind == "activities":
-        return report_activities(db, group, a, b, owner_id)
+        return report_activities(db, group, a, b, owner_id, customer_id, division)
     raise HTTPException(404, "보고서를 찾을 수 없습니다.")
+
+
+@router.get("/reports-meta")
+def reports_meta(db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
+    return {"divisions": sorted(set(_divisions(db).values()))}
 
 
 @router.get("/reports/{kind}")
 def report(kind: str, group: str = "owner", date_from: date | None = None, date_to: date | None = None,
            owner_id: int | None = None, status: str | None = None,
+           customer_id: int | None = None, division: str | None = None,
            db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
-    return _report(db, kind, group, date_from, date_to, owner_id, status)
+    return _report(db, kind, group, date_from, date_to, owner_id, status, customer_id, division)
 
 
 def _money_cols(groups: list[dict], field: str = "amount") -> list[str]:
@@ -598,12 +666,15 @@ def _money_cols(groups: list[dict], field: str = "amount") -> list[str]:
 @router.get("/reports/{kind}/excel")
 def report_excel(kind: str, group: str = "owner", date_from: date | None = None, date_to: date | None = None,
                  owner_id: int | None = None, status: str | None = None,
+                 customer_id: int | None = None, division: str | None = None,
                  db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
-    r = _report(db, kind, group, date_from, date_to, owner_id, status)
+    r = _report(db, kind, group, date_from, date_to, owner_id, status, customer_id, division)
     wb = Workbook()
-    owner = f" · 담당 {_names(db, [owner_id]).get(owner_id)}" if owner_id else ""
-    info = [f"기간 {r['from']} ~ {r['to']}{owner} · {r['group_label']}별", excel.stamp()]
-    title = {"opportunities": "영업기회", "orders": "수주", "activities": "활동"}[kind]
+    cust = db.get(Customer, customer_id) if customer_id else None
+    cond = (f" · 담당 {_names(db, [owner_id]).get(owner_id)}" if owner_id else "") + (f" · 계정 {cust.name}" if cust else "") \
+        + (f" · 사업부 {division}" if division else "")
+    info = [f"기간 {r['from']} ~ {r['to']}{cond} · {r['group_label']}별", excel.stamp()]
+    title = {"opportunities": "기회", "orders": "수주", "activities": "활동"}[kind]
     g = r["groups"]
     if kind == "opportunities":
         curs = _money_cols(g)
@@ -615,8 +686,8 @@ def report_excel(kind: str, group: str = "owner", date_from: date | None = None,
         rows = [[x["label"], x["count"]] + ([x.get("quantity")] if prod else []) + [x["open"], x["won"], x["lost"], x["win_rate"]]
                 + [x["amount"].get(c, 0) for c in curs]
                 + [x["won_amount"].get(c, 0) for c in curs] + [x["weighted"].get(c, 0) for c in curs] for x in g]
-        excel.sheet(wb, "요약", f"영업기회 보고서 ({r['group_label']}별)", info, cols, rows)
-        excel.sheet(wb, "영업기회", "영업기회 목록", info[:1], [("영업기회", "text", 30), ("거래처", "text", 20), ("단계", "text", 8),
+        excel.sheet(wb, "요약", f"기회 보고서 ({r['group_label']}별)", info, cols, rows)
+        excel.sheet(wb, "기회", "기회 목록", info[:1], [("기회", "text", 30), ("계정", "text", 20), ("단계", "text", 8),
                     ("통화", "text", 6), ("금액", "won", 16), ("확률 %", "qty", 8), ("마감일", "date", 12), ("담당", "text", 10),
                     ("경로", "text", 12)],
                     [[x["name"], x["customer_name"], x["stage_label"], x["currency"], x["amount"], x["probability"], x["close_date"],
@@ -628,14 +699,14 @@ def report_excel(kind: str, group: str = "owner", date_from: date | None = None,
             + [(f"공급가액 {c}", "won", 16) for c in curs]
         rows = [[x["label"], x["count"]] + ([x["quantity"], x["unit"]] if prod else []) + [x["amount"].get(c, 0) for c in curs] for x in g]
         excel.sheet(wb, "요약", f"수주 보고서 ({r['group_label']}별)", info, cols, rows)
-        excel.sheet(wb, "수주", "수주 목록", info[:1], [("수주번호", "text", 16), ("수주일", "date", 12), ("거래처", "text", 20),
+        excel.sheet(wb, "수주", "수주 목록", info[:1], [("수주번호", "text", 16), ("수주일", "date", 12), ("계정", "text", 20),
                     ("고객 PO", "text", 14), ("담당", "text", 10), ("통화", "text", 6), ("공급가액", "won", 16), ("상태", "text", 8)],
                     [[x["order_no"], x["order_date"], x["customer_name"], x["customer_po_no"], x["owner_name"], x["currency"],
                       x["subtotal"], {"open": "진행", "closed": "완료"}.get(x["status"], x["status"])] for x in r["rows"]])
     else:
         kinds = r["kinds"]
-        cols = [(r["group_label"], "text", 20), ("전체", "qty", 8)] + [(v, "qty", 8) for v in kinds.values()] + [("미완료 할 일", "qty", 12)]
-        rows = [[x["label"], x["count"]] + [x.get(k, 0) for k in kinds] + [x["open_tasks"]] for x in g]
+        cols = [(r["group_label"], "text", 20), *[(v, "qty", 8) for v in kinds.values()], ("합계", "qty", 8), ("접촉 계정", "qty", 10)]
+        rows = [[x["label"], *[x.get(k, 0) for k in kinds], x["count"], x["accounts"]] for x in g]
         excel.sheet(wb, "요약", f"활동 보고서 ({r['group_label']}별)", info, cols, rows)
     return excel.response(wb, f"영업_{title}_보고서_{r['from']}_{r['to']}.xlsx")
 

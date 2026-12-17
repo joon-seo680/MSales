@@ -80,7 +80,7 @@ function Composer({ link, kinds, onSaved }) {
       </div>
       <div className="flex gap-2">
         <input className="input flex-1" placeholder={kind === 'task' ? '할 일 (예: 견적서 보내기)' : '제목 (예: 신제품 소개 통화)'} value={f.subject} onChange={set('subject')} />
-        <input className="input w-[140px]" type="date" title={kind === 'task' ? '마감일' : '한 날'} value={f.activity_date} onChange={set('activity_date')} />
+        <input className="input w-[165px]" type="date" title={kind === 'task' ? '마감일' : '한 날'} value={f.activity_date} onChange={set('activity_date')} />
       </div>
       <textarea className="input mt-2" rows={2} placeholder="내용 (선택)" value={f.body} onChange={set('body')} />
       {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
@@ -126,7 +126,7 @@ function Item({ a, link, onChange }) {
           {a.contact_name && !link.contact_id && <> · <Link className="text-blue-700 hover:underline" to={`/sales/contacts/${a.contact_id}`}>{a.contact_name}</Link></>}
           {a.opportunity_name && !link.opportunity_id && <> · <Link className="text-blue-700 hover:underline" to={`/sales/opportunities/${a.opportunity_id}`}>{a.opportunity_name}</Link></>}
           {!link.customer_id && a.customer_name && !a.opportunity_name && !a.contact_name && <> · {a.customer_name}</>}
-          {a.case_label && !link.case_id && <> · <Link className="text-blue-700 hover:underline" to={`/sales/cases/${a.case_id}`}>문의 {a.case_label}</Link></>}
+          {a.case_label && !link.case_id && <> · <Link className="text-blue-700 hover:underline" to={`/sales/cases/${a.case_id}`}>VOC {a.case_label}</Link></>}
           {a.lead_name && !link.lead_id && <> · <Link className="text-blue-700 hover:underline" to={`/sales/leads/${a.lead_id}`}>리드 {a.lead_name}</Link></>}
         </div>
         {a.email_to && <div className="mt-0.5 truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>받는 사람 {a.email_to}{a.email_cc ? ` · 참조 ${a.email_cc}` : ''}</div>}

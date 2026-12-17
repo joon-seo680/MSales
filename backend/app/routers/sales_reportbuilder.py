@@ -15,13 +15,13 @@ from ..audit import log_change
 from ..clock import add_months, kst_day_start, now_utc, to_kst, today_kst
 from ..database import get_db
 from ..deps import require
-from ..models import SalesOrderLine, SalesQuote, SalesQuoteLine, SalesSavedReport, User
+from ..models import SalesOrderLine, SalesQuote, SalesQuoteLine, SalesSavedReport, SalesforceImport, User
 from ..report_registry import EMPTY_OPS, OPS, TYPES, F, T
 from .sales_search import _act_link
 
 router = APIRouter(prefix="/sales/report-builder", tags=["영업 보고서 작성기"])
 MAX_FILTERS, MAX_ROWS, HOME_MAX = 10, 2000, 4
-PERIODS = {"all": "전체 기간", "this_month": "이번 달", "last_month": "지난달", "this_quarter": "이번 분기", "this_year": "올해", "last_year": "작년",
+PERIODS = {"all": "전체 기간", "this_week": "이번 주", "last_week": "지난 주", "this_month": "이번 달", "last_month": "지난달", "this_quarter": "이번 분기", "this_year": "올해", "last_year": "작년",
            "last_30": "최근 30일", "custom": "직접 입력"}
 NO_VALUE = "(없음)"
 
@@ -32,7 +32,9 @@ def period_range(key: str, a: date | None, b: date | None) -> tuple[date | None,
     m1 = t.replace(day=1)
     q1 = date(t.year, (t.month - 1) // 3 * 3 + 1, 1)
     day = timedelta(days=1)
+    w1 = t - timedelta(days=t.weekday())  # 월요일
     return {
+        "this_week": (w1, w1 + 6 * day), "last_week": (w1 - 7 * day, w1 - day),
         "this_month": (m1, add_months(m1, 1) - day), "last_month": (add_months(m1, -1), m1 - day),
         "this_quarter": (q1, add_months(q1, 3) - day), "this_year": (date(t.year, 1, 1), date(t.year, 12, 31)),
         "last_year": (date(t.year - 1, 1, 1), date(t.year - 1, 12, 31)), "last_30": (t - timedelta(days=29), t), "custom": (a, b),
@@ -69,7 +71,8 @@ def normalize(t: T, cfg: dict) -> dict:
                    "from": str(_date(p.get("from")) or ""), "to": str(_date(p.get("to")) or "")},
         "group_by": group,
         "sort": {"field": sf.key if sf else t.sort[0], "dir": s["dir"] if sf and s.get("dir") in ("asc", "desc") else t.sort[1]},
-        "chart": "bar" if cfg.get("chart") == "bar" and group else "none"}
+        "chart": "bar" if cfg.get("chart") == "bar" and group else "none",
+        "description": part("description", str).strip()[:500]}  # 설명 칸은 테이블에 없어 설정과 함께 둔다
 
 
 def _amount(t: T):
@@ -132,6 +135,13 @@ def _cond(t: T, f: F, op: str, v: str, me: User):
     return c == n if op == "eq" else c >= n if op == "gte" else c <= n
 
 
+def _sf_owner_names(db: Session, t: T) -> dict[int, str]:
+    """담당자가 빈 이관 자료(리드·계정·기회)의 원래 Salesforce 소유자 (퇴사자)."""
+    obj = {"lead": "Lead", "account": "Account", "opportunity": "Opportunity"}.get(t.key)
+    I = SalesforceImport
+    return dict(db.execute(select(I.erp_id, I.sf_owner_name).where(I.sf_object == obj, I.result == "imported", I.sf_owner_name.is_not(None))).all()) if obj else {}
+
+
 def run(db: Session, me: User, t: T, cfg: dict) -> dict:
     """설정(normalize 를 거친 것)을 실행. 묶음·합계는 전체 자료로, 표는 앞의 MAX_ROWS 줄만."""
     p = cfg["period"]
@@ -146,16 +156,17 @@ def run(db: Session, me: User, t: T, cfg: dict) -> dict:
     gf = t.get(cfg["group_by"]) if cfg["group_by"] else None
     keys = list(dict.fromkeys([*cfg["columns"], *([gf.key] if gf else []), *([money.key, "currency"] if money else [])]))
     users = dict(db.execute(select(User.id, User.name)).all())
-    sf = t.get(cfg["sort"]["field"])
-    sc = select(User.name).where(User.id == sf.col).scalar_subquery() if sf.kind == "user" else _col(t, sf)
+    sf = _sf_owner_names(db, t) if "owner" in keys else {}
+    by = t.get(cfg["sort"]["field"])
+    sc = select(User.name).where(User.id == by.col).scalar_subquery() if by.kind == "user" else _col(t, by)
     stmt = select(t.model.id, *[_col(t, t.get(k)).label(f"c_{k}") for k in keys]).select_from(t.model)
     for m, on in t.joins:
         stmt = stmt.outerjoin(m, on)
     stmt = stmt.where(*conds).order_by(sc.is_(None), sc.desc() if cfg["sort"]["dir"] == "desc" else sc.asc(), t.model.id.desc())
 
-    def show(f: F, v):
+    def show(f: F, v, rid=None):
         if v is None or v == "":
-            return None
+            return sf.get(rid) if f.kind == "user" else None
         if f.kind == "enum":
             k = str(int(v)) if isinstance(v, bool) else str(v)
             return f.options.get(k, k)
@@ -178,7 +189,7 @@ def run(db: Session, me: User, t: T, cfg: dict) -> dict:
             add(sums, d)
         label = None
         if gf:
-            label = show(gf, d[gf.key]) or NO_VALUE
+            label = show(gf, d[gf.key], r[0]) or NO_VALUE
             if gf.kind in ("date", "datetime") and label != NO_VALUE:
                 label = label[:7]  # 날짜는 달로 묶는다
             g = groups.setdefault(label, {"label": label, "count": 0, "amount": {}})
@@ -187,7 +198,7 @@ def run(db: Session, me: User, t: T, cfg: dict) -> dict:
                 add(g["amount"], d)
         if len(rows) < MAX_ROWS:
             rows.append({"id": r[0], "link": f"{t.link}{r[0]}" if t.link else None, "currency": d.get("currency"), "group": label,
-                         "cells": [show(t.get(k), d[k]) for k in cfg["columns"]]})
+                         "cells": [show(t.get(k), d[k], r[0]) for k in cfg["columns"]]})
     if not t.link and rows:  # 활동은 상세 화면이 없어 붙어 있는 자료로 연다
         ids = [r["id"] for r in rows]
         acts = {x.id: x for x in db.scalars(select(t.model).where(t.model.id.in_(ids)))}

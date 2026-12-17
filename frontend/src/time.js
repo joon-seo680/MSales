@@ -8,6 +8,7 @@ const dayFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric',
 const inputFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
 const longFmt = new Intl.DateTimeFormat('ko-KR', { timeZone: TZ, year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })
 const dtFmt = new Intl.DateTimeFormat('ko-KR', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+const sfFmt = new Intl.DateTimeFormat('ko-KR', { timeZone: TZ, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })
 const hmFmt = new Intl.DateTimeFormat('ko-KR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false })
 
 // ---------- 지금 ----------
@@ -20,6 +21,9 @@ export const todayLong = () => longFmt.format(new Date())
 
 // ---------- 서버 시각(ISO) → 한국 시각 글자 ----------
 export const fmtDateTime = (v) => (v ? dtFmt.format(new Date(v)) : '')
+export const fmtDateTimeSf = (v) => (v ? sfFmt.format(new Date(v)) : '') // 2022. 1. 13. 오전 9:38 (Salesforce 목록과 같은 모양)
+export const fmtDateSf = (d) => (d ? `${d.slice(0, 10).split('-').map(Number).join('. ')}.` : '') // 날짜 글자 2022-09-19 → 2022. 9. 19.
+export const timeMs = (v) => Date.parse(v) // 정렬용
 export const fmtTime = (v) => (v ? hmFmt.format(new Date(v)) : '')
 // 날짜만: 시각이면 한국 날짜로 바꾸고, 날짜 글자면 그대로
 export const kstDate = (v) => {

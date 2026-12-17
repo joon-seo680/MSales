@@ -156,7 +156,7 @@ function Feed({ params, canPost, target, showTarget, empty }) {
 // 상세 화면의 '글' 묶음
 export function PostPanel({ type, id }) {
   const { can } = useAuth()
-  return <Section type="post" title="글"><Feed params={{ target_type: type, target_id: id }} target={{ target_type: type, target_id: id }} canPost={can('sales.write')} /></Section>
+  return <Section type="post" title="Chatter"><Feed params={{ target_type: type, target_id: id }} target={{ target_type: type, target_id: id }} canPost={can('sales.write')} /></Section>
 }
 
 export function ChatterPage() {
@@ -190,7 +190,7 @@ export function ChatterPage() {
   )
   return (
     <>
-      <ListHeader type="post" title={gid ? g?.name ?? '그룹' : '글'}>{w && <button className="btn-primary" onClick={() => setModal('new')}>새 그룹</button>}</ListHeader>
+      <ListHeader type="post" title={gid ? g?.name ?? '그룹' : 'Chatter'}>{w && <button className="btn-primary" onClick={() => setModal('new')}>새 그룹</button>}</ListHeader>
       {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
       <div className="grid gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">
         <div className="card self-start p-0 py-2">

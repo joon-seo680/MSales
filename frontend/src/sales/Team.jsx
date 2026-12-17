@@ -22,12 +22,12 @@ export function WeeklyReport({ owner, setOwner, meta }) {
     <>
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: 'var(--border)' }}>
         <button type="button" className="btn-secondary" onClick={() => setWeek(shift(week, -7))}>‹ 지난주</button>
-        <input className="input w-[150px]" type="date" value={week} onChange={(e) => e.target.value && setWeek(mondayOf(e.target.value))} />
+        <input className="input w-[175px]" type="date" value={week} onChange={(e) => e.target.value && setWeek(mondayOf(e.target.value))} />
         <span className="text-[13px] font-semibold">{week} (월) ~ {shift(week, 6)} (일)</span>
         <button type="button" className="btn-secondary" onClick={() => setWeek(shift(week, 7))} disabled={week >= thisWeek}>다음 주 ›</button>
         {week !== thisWeek && <button type="button" className="text-[12px] text-blue-700 hover:underline" onClick={() => setWeek(thisWeek)}>이번 주</button>}
         <div className="ml-auto flex items-center gap-2">
-          <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[130px]" />
+          <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[150px]" />
           <button className="btn-secondary" onClick={xlsx}>엑셀 내려받기</button>
         </div>
       </div>
@@ -39,8 +39,8 @@ export function WeeklyReport({ owner, setOwner, meta }) {
               <table className="table table-keep">
                 <thead>
                   <tr><th>담당</th><th className="text-right">활동</th>{kinds.map(([k, v]) => <th key={k} className="text-right text-slate-500">{v}</th>)}
-                    <th className="text-right">새 영업기회</th><th className="text-right">단계 변경</th><th className="text-right">수주</th><th className="text-right">실주</th>
-                    <th className="text-right">수주 금액</th><th className="text-right">견적</th><th className="text-right">주문</th><th className="text-right">문의 접수·종료</th>
+                    <th className="text-right">새 기회</th><th className="text-right">단계 변경</th><th className="text-right">수주</th><th className="text-right">실주</th>
+                    <th className="text-right">수주 금액</th><th className="text-right">견적</th><th className="text-right">주문</th><th className="text-right">VOC 접수·종료</th>
                     <th className="text-right">다음 주 할 일</th></tr>
                 </thead>
                 <tbody>
@@ -61,14 +61,14 @@ export function WeeklyReport({ owner, setOwner, meta }) {
               </table>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
-              <Block title="수주·실주" rows={r.closed} empty="이번 주에 끝난 영업기회가 없습니다.">
+              <Block title="수주·실주" rows={r.closed} empty="이번 주에 끝난 기회가 없습니다.">
                 {(x) => <><Badge won={x.stage === 'won'} /> <OppLink x={x} />{who(x)}<span className="float-right">{money(x.amount, x.currency)}</span>
                   {x.lost_reason && <div className="text-[12px] text-red-700">사유: {x.lost_reason}</div>}</>}
               </Block>
-              <Block title="새 영업기회" rows={r.new_opportunities} empty="이번 주에 새로 만든 영업기회가 없습니다.">
+              <Block title="새 기회" rows={r.new_opportunities} empty="이번 주에 새로 만든 기회가 없습니다.">
                 {(x) => <><OppLink x={x} />{who(x)} <span className="text-slate-500">· {x.stage_label}</span><span className="float-right">{money(x.amount, x.currency)}</span></>}
               </Block>
-              <Block title="단계 변경" rows={r.stage_changes} empty="진행 단계가 바뀐 영업기회가 없습니다.">
+              <Block title="단계 변경" rows={r.stage_changes} empty="진행 단계가 바뀐 기회가 없습니다.">
                 {(x) => <><OppLink x={x} />{who(x)} <span className="text-slate-500">· {x.from_stage} → </span><b>{x.to_stage}</b><span className="float-right text-slate-500">{fmtDate(x.changed_at)}</span></>}
               </Block>
               <Block title={`다음 주까지 할 일 (~${fmtDate(r.next_week_end)})`} rows={r.tasks} empty="남은 할 일이 없습니다.">
@@ -149,7 +149,7 @@ export function OwnerTransferPage() {
     <>
       <ListHeader type="import" title="담당자 일괄 변경" />
       <div className="card max-w-[720px] space-y-4">
-        <p className="text-[13px] text-slate-600">퇴사·담당 이동 때 한 사람이 맡은 거래처·영업기회·할 일 등을 한 번에 다른 사람에게 넘깁니다. 바꾼 내용은 각 항목의 변경이력에 남습니다.</p>
+        <p className="text-[13px] text-slate-600">퇴사·담당 이동 때 한 사람이 맡은 계정·기회·할 일 등을 한 번에 다른 사람에게 넘깁니다. 바꾼 내용은 각 항목의 변경이력에 남습니다.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div><label className="label">지금 담당</label>
             <select className="input" value={from} onChange={(e) => setFrom(e.target.value)}>
@@ -169,7 +169,7 @@ export function OwnerTransferPage() {
             <div>
               <div className="mb-1.5 flex items-center gap-3">
                 <span className="label mb-0">넘길 것</span>
-                <label className="flex items-center gap-1.5 text-[12.5px]"><input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} />끝난 것도 (종료 영업기회·전환 리드·종료 문의·끝난 할 일·완료 수주)</label>
+                <label className="flex items-center gap-1.5 text-[12.5px]"><input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} />끝난 것도 (종료 기회·전환 리드·종료 문의·끝난 할 일·완료 수주)</label>
               </div>
               <div className="grid gap-1.5 sm:grid-cols-2">
                 {Object.entries(pv).map(([k, v]) => (

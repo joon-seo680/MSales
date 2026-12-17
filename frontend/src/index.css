@@ -128,7 +128,7 @@
     @apply w-full border-collapse text-[13px];
   }
   .table th {
-    @apply whitespace-nowrap px-3.5 py-[9px] text-left text-[11px] font-bold uppercase tracking-[.03em];
+    @apply whitespace-nowrap px-3.5 py-[9px] text-left text-[12.5px] font-bold uppercase tracking-[.03em];
     background: var(--surface-alt);
     color: var(--text-muted);
   }
@@ -269,9 +269,18 @@ button.border-b-2 {
   main.card-tables .table:not(.table-keep) td[data-label]:not([data-label='']):not(:first-child)::before {
     content: attr(data-label);
     flex: none;
-    min-width: 76px;
+    min-width: 100px;
     color: var(--text-faint);
     font-size: 12px;
+  }
+  /* 줄바꿈 없는 긴 글(활동 내용 미리보기 등)이 화면을 옆으로 늘리지 않게 */
+  main .grid > *,
+  main.card-tables .table:not(.table-keep) td > * {
+    min-width: 0;
+  }
+  main.card-tables .table:not(.table-keep) td {
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
   /* 빈 칸은 숨김 (값 없는 줄이 길게 늘어지지 않게) */
   main.card-tables .table:not(.table-keep) td:empty {
@@ -310,6 +319,7 @@ button.border-b-2 {
   select.input,
   textarea.input {
     font-size: 16px;
+    /* 그대로 */
   }
 }
 
@@ -317,5 +327,38 @@ button.border-b-2 {
   * {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+/* 인쇄: 메뉴·머리줄·조건 칸은 빼고 내용만, 여러 쪽으로 이어지게 */
+@media print {
+  html,
+  body,
+  #root > div {
+    background: #fff !important;
+  }
+  .no-print,
+  #root header,
+  div:has(> aside) {
+    display: none !important;
+  }
+  #root .h-screen {
+    display: block;
+    height: auto;
+  }
+  #root main {
+    overflow: visible;
+    padding: 0;
+  }
+  #root .card {
+    border: 0;
+    box-shadow: none;
+  }
+  .table tr {
+    break-inside: avoid;
+  }
+  * {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 }

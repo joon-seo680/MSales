@@ -42,8 +42,8 @@ export function CaseList() {
   useEffect(() => { load() }, [status, owner, priority])
   return (
     <>
-      <ListHeader type="case" title="고객 문의">
-        {can('sales.write') && <button className="btn-primary" onClick={() => setSp({ new: '1' })}>문의 접수</button>}
+      <ListHeader type="case" title="VOC">
+        {can('sales.write') && <button className="btn-primary" onClick={() => setSp({ new: '1' })}>VOC 접수</button>}
       </ListHeader>
       <div className="card p-0">
         <form className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: 'var(--border)' }} onSubmit={(e) => { e.preventDefault(); load() }}>
@@ -54,18 +54,18 @@ export function CaseList() {
             ))}
           </div>
           <span className="text-[12.5px] text-slate-500">{rows.length}건</span>
-          <div className="ml-auto flex gap-2">
-            <select className="input w-[110px]" value={priority} onChange={(e) => setPriority(e.target.value)}>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <select className="input w-[130px]" value={priority} onChange={(e) => setPriority(e.target.value)}>
               <option value="">전체 중요도</option>
               {Object.entries(cm?.priority ?? {}).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-            <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[130px]" />
-            <input className="input w-[220px]" placeholder="번호·제목·거래처 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
+            <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[150px]" />
+            <input className="input w-[255px]" placeholder="번호·제목·계정 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </form>
         <div className="overflow-x-auto">
           <table className="table">
-            <thead><tr><th>번호</th><th>제목</th><th>거래처</th><th>유형</th><th>중요도</th><th>상태</th><th>기한</th><th>담당</th><th>접수일</th></tr></thead>
+            <thead><tr><th>번호</th><th>제목</th><th>계정</th><th>유형</th><th>중요도</th><th>상태</th><th>기한</th><th>담당</th><th>접수일</th></tr></thead>
             <tbody>
               {pg.rows.map((r) => (
                 <tr key={r.id} className="cursor-pointer" onClick={() => navigate(`/sales/cases/${r.id}`)}>
@@ -80,7 +80,7 @@ export function CaseList() {
                   <td className="whitespace-nowrap">{fmtDate(r.created_at)}</td>
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={9}><Empty>고객 문의가 없습니다.</Empty></td></tr>}
+              {!rows.length && <tr><td colSpan={9}><Empty>VOC가 없습니다.</Empty></td></tr>}
             </tbody>
           </table>
         </div>
@@ -130,9 +130,9 @@ function CaseForm({ meta, k, initial = {}, onClose, onSaved }) {
   }
   const opts = (o) => Object.entries(o ?? {}).map(([key, v]) => <option key={key} value={key}>{v}</option>)
   return (
-    <Modal title={k ? `문의 수정 · ${k.case_no}` : '고객 문의 접수'} onClose={onClose} wide>
+    <Modal title={k ? `VOC 수정 · ${k.case_no}` : 'VOC 접수'} onClose={onClose} wide>
       <form onSubmit={save} className="grid grid-cols-2 gap-3">
-        <div><label className="label">거래처 *</label>
+        <div><label className="label">계정 *</label>
           <select className="input" value={f.customer_id} onChange={(e) => setF({ ...f, customer_id: e.target.value, contact_id: '', order_id: '' })} autoFocus={!k}>
             <option value="">선택</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -200,13 +200,13 @@ export function CaseDetail() {
       setBusy(false)
     }
   }
-  const del = async () => { if (await confirmDelete(`문의 '${k.case_no}'`, `/sales/cases/${id}`)) navigate('/sales/cases', { replace: true }) }
+  const del = async () => { if (await confirmDelete(`VOC '${k.case_no}'`, `/sales/cases/${id}`)) navigate('/sales/cases', { replace: true }) }
   return (
     <>
-      <div className="mb-2 text-[12.5px]"><Link className="text-blue-700 hover:underline" to="/sales/cases">고객 문의</Link> ›</div>
+      <div className="mb-2 text-[12.5px]"><Link className="text-blue-700 hover:underline" to="/sales/cases">VOC</Link> ›</div>
       <RecordHeader type="case" title={k.subject} sub={<><span className="font-mono">{k.case_no}</span> <CaseBadge k={k} /></>}
         fields={[
-          { label: '거래처', value: <Link className="text-blue-700 hover:underline" to={`/sales/accounts/${k.customer_id}`}>{k.customer_name}</Link> },
+          { label: '계정', value: <Link className="text-blue-700 hover:underline" to={`/sales/accounts/${k.customer_id}`}>{k.customer_name}</Link> },
           { label: '연락처', value: k.contact_name && <Link className="text-blue-700 hover:underline" to={`/sales/contacts/${k.contact_id}`}>{k.contact_name}</Link> },
           { label: '유형', value: k.type_label },
           { label: '중요도', value: <span className={PRIORITY_COLOR[k.priority]}>{k.priority_label}</span> },
@@ -288,7 +288,7 @@ function CloseModal({ k, onClose, onDone }) {
     }
   }
   return (
-    <Modal title={`문의 종료 · ${k.case_no}`} onClose={onClose}>
+    <Modal title={`VOC 종료 · ${k.case_no}`} onClose={onClose}>
       <form onSubmit={save} className="space-y-3">
         <div><label className="label">처리 결과 *</label>
           <textarea className="input" rows={5} value={text} onChange={(e) => setText(e.target.value)} autoFocus placeholder="예: 원인 = 포장 파손. 교체품 20개 발송, 포장 보강 요청" /></div>
@@ -310,8 +310,8 @@ export function CaseSection({ params, newLink }) {
   useEffect(() => { api('/sales/cases', { params: { ...params, status: '' } }).then(setRows).catch(() => {}) }, [JSON.stringify(params)])
   const open = rows.filter((r) => r.status !== 'closed')
   return (
-    <Section type="case" title="고객 문의" count={open.length}
-      action={can('sales.write') && <button className="btn-secondary px-2 py-1 text-xs" onClick={() => navigate(newLink)}>문의 접수</button>}>
+    <Section type="case" title="VOC" count={open.length}
+      action={can('sales.write') && <button className="btn-secondary px-2 py-1 text-xs" onClick={() => navigate(newLink)}>VOC 접수</button>}>
       {rows.length ? (
         <table className="table">
           <tbody>
@@ -324,7 +324,7 @@ export function CaseSection({ params, newLink }) {
             ))}
           </tbody>
         </table>
-      ) : <Empty>고객 문의가 없습니다.</Empty>}
+      ) : <Empty>VOC가 없습니다.</Empty>}
     </Section>
   )
 }

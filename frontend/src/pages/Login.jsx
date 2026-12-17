@@ -38,7 +38,7 @@ export default function Login() {
           <h1 className="text-[19px] font-bold">M.SALES</h1>
         </div>
         <p className="mb-[26px] mt-0.5 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-          영업관리 · 리드–영업기회–견적–수주–입금까지 한곳에서
+          영업관리 · 리드–기회–견적–수주–입금까지 한곳에서
         </p>
 
         <div className="mb-4">

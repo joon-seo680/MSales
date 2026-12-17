@@ -28,7 +28,7 @@ export function ProductList() {
   useEffect(() => { load() }, [type, priced])
   return (
     <>
-      <ListHeader type="product" title="제품·가격표">
+      <ListHeader type="product" title="제품">
         {can('material.write') && <button className="btn-primary" onClick={() => setCreating(true)}>제품 등록</button>}
       </ListHeader>
       <div className="card p-0">
@@ -36,11 +36,11 @@ export function ProductList() {
           <span className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>{rows.length}건{rows.length >= 300 ? ' (300건까지, 검색으로 좁히세요)' : ''}</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1 text-[12.5px]"><input type="checkbox" checked={priced} onChange={(e) => setPriced(e.target.checked)} />단가 있는 것만</label>
-            <select className="input w-[110px]" value={type} onChange={(e) => setType(e.target.value)}>
+            <select className="input w-[130px]" value={type} onChange={(e) => setType(e.target.value)}>
               <option value="">모든 유형</option>
               {TYPES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-            <input className="input w-[240px]" placeholder="품번·품명·규격 검색 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="input w-[280px]" placeholder="품번·품명·규격 검색 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </form>
         {error && <p className="px-4 pt-2 text-sm text-red-600">{error}</p>}
@@ -92,7 +92,7 @@ export function ProductDetail() {
   }
   const table = (rows, withCustomer) => (
     <table className="table">
-      <thead><tr>{withCustomer && <th>거래처</th>}<th>통화</th><th className="text-right">단가</th><th>적용일</th><th>메모</th><th>상태</th><th /></tr></thead>
+      <thead><tr>{withCustomer && <th>계정</th>}<th>통화</th><th className="text-right">단가</th><th>적용일</th><th>메모</th><th>상태</th><th /></tr></thead>
       <tbody>
         {rows.map((p) => (
           <tr key={p.id} className={p.current ? '' : 'text-slate-400'}>
@@ -110,7 +110,7 @@ export function ProductDetail() {
   )
   return (
     <>
-      <div className="mb-2 text-[12.5px]"><Link className="text-blue-700 hover:underline" to="/sales/products">제품·가격표</Link> ›</div>
+      <div className="mb-2 text-[12.5px]"><Link className="text-blue-700 hover:underline" to="/sales/products">제품</Link> ›</div>
       <RecordHeader type="product" title={m.name} sub={MATERIAL_TYPES[m.material_type]}
         fields={[{ label: '품번', value: m.code }, { label: '규격', value: m.spec }, { label: '단위', value: m.unit }]}>
         {can('sales.write') && <button className="btn-primary" onClick={() => setAdding(true)}>단가 등록</button>}
@@ -118,14 +118,14 @@ export function ProductDetail() {
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="space-y-3">
           <Section title="표준 단가" count={std.length}>{std.length ? table(std) : <Empty>표준 단가가 없습니다. [단가 등록]으로 넣으세요.</Empty>}</Section>
-          <Section title="거래처 특별 단가" count={cust.length}>{cust.length ? table(cust, true) : <Empty>거래처 특별 단가가 없습니다.</Empty>}</Section>
-          <p className="px-1 text-[12px]" style={{ color: 'var(--text-faint)' }}>같은 통화에서 적용일이 오늘 이전 중 가장 늦은 단가가 '적용 중'입니다. 견적에는 거래처 특별 단가 → 표준 단가 → 그 거래처 최근 판매가 순으로 채웁니다.</p>
+          <Section title="계정 특별 단가" count={cust.length}>{cust.length ? table(cust, true) : <Empty>계정 특별 단가가 없습니다.</Empty>}</Section>
+          <p className="px-1 text-[12px]" style={{ color: 'var(--text-faint)' }}>같은 통화에서 적용일이 오늘 이전 중 가장 늦은 단가가 '적용 중'입니다. 견적에는 계정 특별 단가 → 표준 단가 → 그 계정 최근 판매가 순으로 채웁니다.</p>
         </div>
         <div className="space-y-3">
         <Section title="최근 판매 (수주)" count={m.recent_sales.length}>
           {m.recent_sales.length ? (
             <table className="table">
-              <thead><tr><th>수주일</th><th>거래처</th><th className="text-right">수량</th><th className="text-right">단가</th></tr></thead>
+              <thead><tr><th>수주일</th><th>계정</th><th className="text-right">수량</th><th className="text-right">단가</th></tr></thead>
               <tbody>
                 {m.recent_sales.map((r) => (
                   <tr key={`${r.order_no}-${r.quantity}-${r.unit_price}`}><td className="whitespace-nowrap"><Link className="text-blue-700 hover:underline" to={`/sales/orders/${r.order_id}`}>{fmtDate(r.order_date)}</Link></td><td>{r.customer}</td><td className="text-right">{fmtQty(r.quantity)}</td><td className="text-right">{money(r.unit_price, r.currency)}</td></tr>
@@ -190,9 +190,9 @@ function PriceForm({ material, onClose, onSaved }) {
   return (
     <Modal title={`단가 등록 — ${material.name}`} onClose={onClose}>
       <form onSubmit={save} className="grid grid-cols-2 gap-3">
-        <div className="col-span-2"><label className="label">거래처 (비우면 표준 단가)</label>
+        <div className="col-span-2"><label className="label">계정 (비우면 표준 단가)</label>
           <select className="input" value={f.customer_id} onChange={set('customer_id')}>
-            <option value="">표준 단가 (모든 거래처)</option>
+            <option value="">표준 단가 (모든 계정)</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </div>
@@ -223,7 +223,7 @@ export function ProductPicker({ onPick, onClose }) {
   return (
     <Modal title="제품 고르기" onClose={onClose} wide>
       <form className="mb-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); load() }}>
-        <select className="input w-[110px]" value={type} onChange={(e) => setType(e.target.value)}>
+        <select className="input w-[130px]" value={type} onChange={(e) => setType(e.target.value)}>
           <option value="">모든 유형</option>
           {TYPES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>

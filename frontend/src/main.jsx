@@ -27,7 +27,7 @@ import { ActivityList } from './sales/ActivityList'
 import { CalendarPage } from './sales/Calendar'
 import { ProjectDetail, ProjectList } from './sales/Projects'
 import { ChatterPage } from './sales/Chatter'
-import { ReportBuilder } from './sales/ReportBuilder'
+import { ReportEdit, ReportNew, ReportView } from './sales/ReportBuilder'
 import { SearchPage } from './sales/Search'
 
 function Protected({ children, perm }) {
@@ -65,7 +65,8 @@ const PAGES = [
   ['projects', <ProjectList />], ['projects/:id', <ProjectDetail />],
   ['chatter', <ChatterPage />], ['search', <SearchPage />],
   ['forecast', <ForecastPage />], ['reports', <ReportsPage />],
-  ['report-builder', <ReportBuilder />], ['report-builder/:id', <ReportBuilder />],
+  ['reports/new', <ReportNew />], ['reports/:id', <ReportView />], ['reports/:id/edit', <ReportEdit />, 'sales.write'],
+  ['report-builder/*', <Navigate to="/sales/reports" replace />], // 예전 '보고서 작성기' 주소
   ['import', <ImportPage />], ['owner-transfer', <OwnerTransferPage />, 'sales.manage'],
   ['payment-terms', <PaymentTerms />, 'deal.read'],
   ['users', <Users />, 'user.manage'], ['logs', <Logs />, 'log.read'],

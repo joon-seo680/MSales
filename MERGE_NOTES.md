@@ -11,7 +11,7 @@ SNU 영업관리 앱의 기능을 main(mmfg-erp)과 같은 스택·이름·값�
 | 리드 `Leads.jsx` | 등록·상태·전환 | `Leads.jsx` |
 | 거래처 `Accounts.jsx` | 목록·상세·영업정보 | `Accounts.jsx` |
 | 연락처 `Contacts.jsx` | 목록·상세 | `Contacts.jsx` |
-| 영업기회 `Opportunities.jsx` | 칸반·목록·상세 | `Opportunities.jsx` |
+| 영업기회 `Opportunities.jsx` | 목록(보기 선택)·상세·칸반 | `Opportunities.jsx` |
 | 견적 `Quotes.jsx` | 작성·승인·발송·수주 + 원가·마진 | `Quotes.jsx` |
 | 수출 서류 `ExportDocs.jsx` | 견적에서 서류 PDF 5종과 보낸 기록 | 새 화면 (견적 상세 안) |
 | 수주 `Orders.jsx` | 수주서 + 진행 단계 | `Orders.jsx` |
@@ -23,8 +23,9 @@ SNU 영업관리 앱의 기능을 main(mmfg-erp)과 같은 스택·이름·값�
 | 캘린더 `Calendar.jsx` / 프로젝트 `Projects.jsx` | 일정·할 일 달력 / 기간·진행률 | 새 화면 |
 | 글·그룹 `Chatter.jsx` | 글·댓글·좋아요·@부르기 | 새 화면 |
 | 검색 `Search.jsx` | 머리줄 전체 검색 (`/` 키) | 새 화면 |
-| 목표·예측 `Forecast.jsx`, 보고서 `Reports.jsx` | main 과 같음 | 같은 이름 |
-| 보고서 작성기 `ReportBuilder.jsx` | 열·조건·묶기를 골라 저장·공유 | 새 화면 |
+| 목표·예측 `Forecast.jsx` | main 과 같음 | 같은 이름 |
+| 보고서 `Reports.jsx` | 저장한 보고서 목록 + 기본 보고서(활동·파이프라인·수주 내역·주간) | `Reports.jsx` (구성이 다름) |
+| 새 보고서 `ReportBuilder.jsx` | `reports/new`·`reports/{id}`·`reports/{id}/edit`. 유형 → 열·조건·묶기 → 저장·공유 | 새 화면 |
 | 엑셀 가져오기 `Import.jsx`, 담당자 일괄 변경 `Team.jsx` | main 과 같음 | 같은 이름 |
 | 첨부파일 `Files.jsx` | 상세 화면마다 붙는 칸 | 새 화면 |
 
@@ -34,13 +35,42 @@ SNU 영업관리 앱의 기능을 main(mmfg-erp)과 같은 스택·이름·값�
 
 상태 값·번호 규칙은 main 과 같다. 다른 점만 적는다.
 
-- **새 칸**: `sales_orders` 의 `pi_no`·`pi_date`·`pi_by`·`payment_term_id`·`shipped_date`·`shipped_by`·`shipped_at`·`closed_at`, `sales_quote_lines.cost_price`(원가, 모르면 비움), `production_orders.sales_order_id`
+- **새 칸**: `sales_orders` 의 `pi_no`·`pi_date`·`pi_by`·`payment_term_id`·`shipped_date`·`shipped_by`·`shipped_at`·`closed_at`, `sales_quote_lines.cost_price`(원가, 모르면 비움), `sales_leads.country`(국가)·`sales_leads.is_unread`(소유자 읽지 않음), `production_orders.sales_order_id`
 - **새 표**
   - 흐름: `sales_payment_terms`, `sales_payment_term_lines`, `sales_order_installments`
   - 서류: `sales_quote_terms`, `sales_quote_packing`, `sales_doc_issues`
   - 파일·보고서: `sales_files`, `sales_saved_reports`
   - 일정: `sales_events`, `sales_projects`
+  - 목록: `sales_recent_views`(사용자별 최근 조회. 리드·계정·기회)
   - 글: `sales_groups`, `sales_group_members`, `sales_posts`, `sales_post_comments`, `sales_post_likes`, `sales_post_mentions`
+- **이관**: `salesforce_imports` 표와 `backend/tools/import_salesforce.py` 는 kyw 의 도구(main 의 0012)를 옮긴 것이다. 규칙은 같고 시각만 UTC 로 넣는다. 합칠 때는 main 것을 쓴다.
+- **리드 목록** (형준 2026-12-16, Salesforce 목록과 같게)
+  - 열 순서: 작성 일자·회사·국가·이름·리드 소스·소유자·리드 상태·최종 수정 일자·소유자 읽지 않음. 상태 값과 라벨은 main 그대로다(`접촉중` 등).
+  - 상태 탭 대신 목록 이름을 눌러 고른다. 영업도 '내 것'이 아니라 전체로 시작한다.
+  - 열 제목을 누르면 오름차순·내림차순이 바뀐다. 검색은 모든 열에서 찾고, 열별 필터도 있다. 목록을 한 번에 받아 화면에서 계산한다(공통 `ListView.jsx`·`listCalc.js`, 열 정의는 `leadColumns.js`·`accountColumns.js`·`oppColumns.js`). 5,000건을 넘으면 서버로 옮겨야 한다.
+  - 담당자가 빈 이관 리드는 `salesforce_imports.sf_owner_name` 을 회색으로 보여 준다.
+  - `GET leads` 에 `view=recent|unread`, `status=all`. `POST leads/{id}/viewed` 가 최근 조회와 읽음을 기록한다.
+  - main 의 '전체' 탭은 빈 값이 전송되지 않아 진행 중만 나온다. 리드는 `all` 로 고쳤고, 고객 문의(`Cases.jsx`)에는 아직 남아 있다.
+- **계정 목록** (형준 2026-12-16, Salesforce '모든 계정'과 같게)
+  - 열: 계정 레코드 유형·업체명·국가·계정 소유자 별칭·최종 수정 일자·사업부·마지막 활동·소유자 이름·직원 수. 보기는 모든 계정·최근 조회·내 계정·해외·국내·경쟁사·신규 등록·휴면.
+  - **새 칸은 만들지 않았다.** 레코드 유형과 마지막 활동은 `salesforce_imports.raw`, 사업부는 이관 때 설명에 넣은 `사업부: X` 줄에서 읽는다. 그래서 유형·사업부를 화면에서 따로 고칠 수 없다. 고치게 하려면 `sales_accounts` 에 칸을 더해야 한다.
+  - 백업에 레코드 유형 이름표가 없다. 고객·경쟁사만 확인했고 나머지 세 개는 '유형 미확인 A·B·C'로 나온다(`SF_RECORD_TYPES`). 영업부에서 이름을 받아 적는다.
+  - `GET accounts?view=all|recent`, `POST accounts/{id}/viewed`. `view` 를 안 주면 main 과 같은 응답이다.
+- **기회 목록·상세** (형준 2026-12-16, 예전 앱과 같게)
+  - 보기: 기회 파이프라인(처음)·수주·내 기회·이번 달·다음 달·마감일 초과·모든 기회·최근 조회. 칸반은 보기 중 하나로 옮겼다. 단계 값과 이름은 main 그대로다.
+  - 상세: 화살표 단계 막대, 세부 정보·제품·활동·단계 이력 탭. `GET opportunities/{id}/history` 는 변경 이력에서 만든다. Salesforce 의 옛 단계 이력은 백업에 없다.
+- **보고서** (형준 2026-12-16, 예전 앱과 같게)
+  - 메뉴는 '보고서' 하나다. '보고서 작성기'는 [새 보고서]로 들어간다. 예전 주소 `/sales/report-builder` 는 보고서로 넘긴다.
+  - 조건에 계정(`customer_id`)·사업부(`division`)를 더했다. 사업부 목록은 `GET reports-meta`.
+  - **활동 보고서의 세는 기준이 main 과 다르다**: 메모를 빼고 업무는 완료한 것만 센다. '미완료 할 일' 열은 없앴다. 계정별 묶음과 접촉 계정 수를 더했다.
+  - 담당자가 빈 이관 기회는 원래 Salesforce 소유자 이름으로 묶는다.
+  - 저장한 보고서의 설명은 새 칸 없이 `config` JSON 안에 둔다. 새 보고서는 '공유'가 켜진 채로 시작한다.
+- **글자 크기** (형준 2026-12-16): 예전 앱(3001)만큼 키웠다. 화면 코드의 `text-[13px]` 은 main 값 그대로 두고 빌드할 때만 키운다(`frontend/postcss-font-scale.js`). main 에 합치면서 크기를 그대로 두려면 이 플러그인만 빼면 된다. 입력 칸의 고정 폭(`w-[130px]` 등)은 약 17% 넓혔다.
+- **메뉴 순서**: 예전 앱과 같게 영업(리드·거래처·영업기회·견적·수주) → 고객 관리 → 업무·협업 → 분석 → 기준정보.
+- **화면 이름**: 사용자 요청으로 기존 Salesforce 이름을 쓴다. main 과 다른 것은 거래처 → 계정, 영업기회 → 기회, 고객 문의 → VOC, 활동 메뉴 → 업무, 목표·예측 → 예측, 제품·가격표 → 제품, 글·그룹 → Chatter·그룹이다. 화면·오류 문구·엑셀 제목만 바꿨고 API 주소, 표·칸 이름, 저장값, 코드 주석은 main 그대로다. 엑셀 가져오기는 예전 제목(거래처명·영업기회명)도 받는다. 합칠 때 main 화면 이름을 어느 쪽으로 할지 정해야 한다.
+- **국가 이름**: 리드도 거래처 이관표와 같은 한국어 이름으로 맞춘다(`backend/app/countries.py`). US·USA·United States → 미국. 리드를 저장하거나 엑셀로 가져올 때도 적용된다. 거래처 화면에서 직접 적는 국가에는 아직 적용하지 않았다. 원래 값은 `salesforce_imports.raw` 에 있다.
+- **시험용 리드 제외**: kyw 의 이관 규칙에 없는 것을 하나 더했다. 회사·이름이 시험용이거나 양식 시험 봇 메일인 리드 37건을 뺀다(`is_test_lead`). 그래서 리드는 1,859건이 아니라 1,822건이다. 거래처 `test` 와 딸린 연락처·영업기회 1건씩도 뺀다(`TEST_ACCOUNTS`). main 에도 적용할지 정한다.
+- **리드 목록 제한**: main 은 1,000건에서 잘라 이관 뒤 진행 중 리드 1,302건 중 302건이 표시 없이 빠진다. 여기서는 5,000건으로 늘렸다. **main 도 고쳐야 한다** (`sales_mgmt.py` `list_leads`).
 - **시간**: UTC 로 저장하고 `+00:00` 을 붙여 보낸다. main 은 아직 한국 시각을 시간대 없이 저장한다. 시간 함수는 `backend/app/clock.py`, `frontend/src/time.js` 에만 있다.
 - **권한**
   - 회계·생산·구매도 `sales.access` 를 갖지만 수주 진행 현황과 결제조건만 본다. 합칠 때 이렇게 넓힐지, M.MFG 메뉴에 넣을지 정한다.
@@ -95,7 +125,9 @@ SNU 영업관리 앱의 기능을 main(mmfg-erp)과 같은 스택·이름·값�
 
 ## 7. 확인하지 못한 것
 
-- 실제 자료로 열어 보지 않았다. 지어낸 자료(`backend/tools/seed_demo.py`)로만 봤다. 활동 1만 건 목록도 실제 양으로는 확인 전이다.
+- 이관 자료(2026-12-15)를 로컬 SQLite 에 넣고 관리자로 화면 92개를 PC·휴대폰 폭에서 열었다. 오류와 가로 넘침이 없었다. 저장·수정은 실제 자료로 해 보지 않았다.
+- 이관 자료에는 수주서가 없어 수주·수주 진행 현황은 비어 있다. 이 화면들은 가상 자료로만 봤다.
+- 견적 품목의 원가(`cost_price`)는 비어 있다. Salesforce `NetPrice__c` 가 원가로 보이지만 영업부 확인 결정(docs/09)대로 이관 기록 원본에만 둔다.
 - S3 보관은 `moto` 가 없어 건너뛰었다.
 - PostgreSQL 은 개발 중에 돌렸고, 마지막 수정 뒤에는 SQLite 로만 다시 돌렸다.
 - Dockerfile·docker-compose 는 아직 없다.

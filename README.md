@@ -25,6 +25,17 @@ $env:DEMO_ADMIN_PASSWORD = "관리자 비밀번호"
 .venv\Scripts\python -X utf8 tools\seed_demo.py
 ```
 
+## Salesforce 자료 이관 (로컬 확인용)
+
+```powershell
+cd backend
+$src = "..\sf_migration_Data\SF이관_20261215\2_salesforce_backup"
+.venv\Scripts\python -X utf8 tools\import_salesforce.py --src $src --report ..\data\sf_import_report           # 시험 실행 (되돌림)
+.venv\Scripts\python -X utf8 tools\import_salesforce.py --src $src --report ..\data\sf_import_report --apply   # 실제로 넣기
+```
+
+`data/` 에 실제 개인정보가 들어간다. 커밋하거나 밖으로 보내지 않는다 (`.gitignore` 에 있음).
+
 ## 테스트
 
 ```powershell

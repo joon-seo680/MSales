@@ -38,15 +38,15 @@ export function ProjectList() {
         <form className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: 'var(--border)' }} onSubmit={(e) => { e.preventDefault(); load() }}>
           <Pills tabs={[['open', '끝나지 않은 것'], ['delayed', '지연'], ...STATUS, ['', '전체']]} value={status} onChange={setStatus} />
           <span className="text-[12.5px] text-slate-500">{rows.length}건</span>
-          <div className="ml-auto flex gap-2">
-            <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[130px]" />
-            <input className="input w-[220px]" placeholder="프로젝트·거래처 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="ml-auto flex flex-wrap gap-2">
+            <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[150px]" />
+            <input className="input w-[255px]" placeholder="프로젝트·계정 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </form>
         {error && <p className="px-4 pt-2 text-sm text-red-600">{error}</p>}
         <div className="overflow-x-auto">
           <table className="table">
-            <thead><tr><th>프로젝트</th><th>거래처</th><th>상태</th><th>진행률</th><th>시작일</th><th>종료일</th><th>담당</th></tr></thead>
+            <thead><tr><th>프로젝트</th><th>계정</th><th>상태</th><th>진행률</th><th>시작일</th><th>종료일</th><th>담당</th></tr></thead>
             <tbody>
               {pg.rows.map((p) => (
                 <tr key={p.id} className="cursor-pointer" onClick={() => navigate(`/sales/projects/${p.id}`)}>
@@ -100,8 +100,8 @@ function ProjectForm({ meta, project: p, onClose, onSaved }) {
         <div><label className="label">진행률 %</label><input className="input text-right" type="number" min="0" max="100" step="1" value={f.status === 'completed' ? '100' : f.progress} disabled={f.status === 'completed'} onChange={set('progress')} /></div>
         <div><label className="label">시작일</label><input className="input" type="date" value={f.start_date} onChange={set('start_date')} /></div>
         <div><label className="label">종료일</label><input className="input" type="date" min={f.start_date || undefined} value={f.end_date} onChange={set('end_date')} /></div>
-        <div><label className="label">거래처</label><select className="input" value={f.customer_id} onChange={(e) => setF({ ...f, customer_id: e.target.value, opportunity_id: '' })}><option value="">-</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
-        <div><label className="label">영업기회</label><select className="input" value={f.opportunity_id} disabled={!f.customer_id} onChange={set('opportunity_id')}><option value="">-</option>{opps.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
+        <div><label className="label">계정</label><select className="input" value={f.customer_id} onChange={(e) => setF({ ...f, customer_id: e.target.value, opportunity_id: '' })}><option value="">-</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+        <div><label className="label">기회</label><select className="input" value={f.opportunity_id} disabled={!f.customer_id} onChange={set('opportunity_id')}><option value="">-</option>{opps.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
         <div><label className="label">담당</label><OwnerSelect value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} meta={meta} blank="(없음)" /></div>
         <div className="col-span-2"><label className="label">설명</label><textarea className="input" rows={4} value={f.description} onChange={set('description')} /></div>
         {error && <p className="col-span-2 text-sm text-red-600">{error}</p>}
@@ -125,7 +125,7 @@ export function ProjectDetail() {
     <>
       <div className="mb-2 text-[12.5px]"><Link className="text-blue-700 hover:underline" to="/sales/projects">프로젝트</Link> ›</div>
       <RecordHeader type="project" title={p.name} sub={<PStatus p={p} />} fields={[
-        { label: '거래처', value: p.customer_id && <Link className="text-blue-700 hover:underline" to={`/sales/accounts/${p.customer_id}`}>{p.customer_name}</Link> },
+        { label: '계정', value: p.customer_id && <Link className="text-blue-700 hover:underline" to={`/sales/accounts/${p.customer_id}`}>{p.customer_name}</Link> },
         { label: '기간', value: `${fmtDate(p.start_date) || '미정'} ~ ${fmtDate(p.end_date) || '미정'}` }, { label: '진행률', value: <Progress v={p.progress} /> }, { label: '담당', value: p.owner_name }]}>
         {can('sales.write') && <>
           <button className="btn-secondary text-red-600" onClick={async () => { if (await confirmDelete(`프로젝트 '${p.name}'`, `/sales/projects/${id}`)) navigate('/sales/projects', { replace: true }) }}>삭제</button>
@@ -134,7 +134,7 @@ export function ProjectDetail() {
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="card self-start">
           <div className="grid grid-cols-2 gap-x-6 gap-y-2">
-            <Field label="영업기회">{p.opportunity_id && <Link className="text-blue-700 hover:underline" to={`/sales/opportunities/${p.opportunity_id}`}>{p.opportunity_name}</Link>}</Field>
+            <Field label="기회">{p.opportunity_id && <Link className="text-blue-700 hover:underline" to={`/sales/opportunities/${p.opportunity_id}`}>{p.opportunity_name}</Link>}</Field>
             <Field label="등록일">{fmtDate(p.created_at)}</Field>
             <Field label="설명" wide>{p.description}</Field>
           </div>

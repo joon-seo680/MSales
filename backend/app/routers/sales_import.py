@@ -19,6 +19,7 @@ from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from .. import excel
+from .. import countries
 from ..audit import log_change
 from ..clock import now_utc, today_kst
 from ..database import get_db
@@ -32,7 +33,7 @@ router = APIRouter(prefix="/sales/import", tags=["영업 엑셀 가져오기"])
 # (헤더, 필드, 필수, 설명)
 COLUMNS = {
     "accounts": [
-        ("거래처명", "name", True, "M.MFG 고객 이름과 같으면 그 고객의 영업정보를 갱신"),
+        ("계정명", "name", True, "M.MFG 고객 이름과 같으면 그 고객의 영업정보를 갱신"),
         ("국내/해외", "region", False, "국내 또는 해외 (비우면 국내)"),
         ("사업자번호", "biz_no", False, "국내만"), ("대표자", "ceo", False, ""), ("주소", "address", False, ""),
         ("국가", "country", False, "해외만"), ("전화", "phone", False, ""), ("이메일", "email", False, ""),
@@ -42,32 +43,32 @@ COLUMNS = {
         ("담당자", "owner", False, "M.SALES 사용자 이름 또는 아이디 (비우면 올린 사람)"), ("설명", "description", False, ""),
     ],
     "contacts": [
-        ("거래처명", "customer", True, "이미 등록된 거래처"), ("이름", "name", True, ""), ("직책", "title", False, ""),
+        ("계정명", "customer", True, "이미 등록된 계정"), ("이름", "name", True, ""), ("직책", "title", False, ""),
         ("부서", "department", False, ""), ("전화", "phone", False, ""), ("휴대폰", "mobile", False, ""),
         ("이메일", "email", False, ""), ("주 담당자", "is_primary", False, "Y 면 주 담당자"), ("메모", "note", False, ""),
     ],
     "leads": [
         ("이름", "name", True, ""), ("회사", "company", True, ""), ("직책", "title", False, ""), ("전화", "phone", False, ""),
         ("휴대폰", "mobile", False, ""), ("이메일", "email", False, ""), ("경로", "source", False, "전시회·웹·소개 등"),
-        ("업종", "industry", False, ""), ("등급", "rating", False, "상·중·하"), ("국내/해외", "region", False, "국내 또는 해외"),
+        ("업종", "industry", False, ""), ("등급", "rating", False, "상·중·하"), ("국내/해외", "region", False, "국내 또는 해외"), ("국가", "country", False, ""),
         ("담당자", "owner", False, "M.SALES 사용자 이름 또는 아이디 (비우면 올린 사람)"), ("설명", "description", False, ""),
     ],
     "opportunities": [
-        ("영업기회명", "name", True, ""), ("거래처명", "customer", True, "이미 등록된 거래처"),
+        ("기회명", "name", True, ""), ("계정명", "customer", True, "이미 등록된 계정"),
         ("단계", "stage", False, "발굴·제안·견적·협상 (비우면 발굴)"), ("금액", "amount", False, "숫자"),
-        ("통화", "currency", False, "비우면 거래처 통화"), ("마감 예정일", "close_date", True, "2027-03-31 형식"),
+        ("통화", "currency", False, "비우면 계정 통화"), ("마감 예정일", "close_date", True, "2027-03-31 형식"),
         ("확률", "probability", False, "% (비우면 단계 기본값)"), ("경로", "source", False, ""),
         ("다음 단계", "next_step", False, ""), ("담당자", "owner", False, "M.SALES 사용자 이름 또는 아이디 (비우면 올린 사람)"),
         ("설명", "description", False, ""),
     ],
 }
-TITLES = {"accounts": "거래처", "contacts": "연락처", "leads": "리드", "opportunities": "영업기회"}
+TITLES = {"accounts": "계정", "contacts": "연락처", "leads": "리드", "opportunities": "기회"}
 MAX_ROWS = 3000
 
 
 def _kind(kind: str) -> list:
     if kind not in COLUMNS:
-        raise HTTPException(404, "가져올 수 있는 것은 거래처·연락처·리드·영업기회입니다.")
+        raise HTTPException(404, "가져올 수 있는 것은 계정·연락처·리드·기회입니다.")
     return COLUMNS[kind]
 
 
@@ -98,7 +99,9 @@ def template(kind: str, _: User = Depends(require("sales.write"))):
 
 
 def _norm(h) -> str:
-    return str(h or "").replace("*", "").replace(" ", "").strip()
+    """제목 칸 비교용. 예전 양식의 이름(거래처명·영업기회명)도 받는다."""
+    s = str(h or "").replace("*", "").replace(" ", "").strip()
+    return s.replace("거래처", "계정").replace("영업기회", "기회")
 
 
 def _text(v) -> str | None:
@@ -318,7 +321,7 @@ def _do_contact(db, me, it, owner, seen, apply, reason):
     c = _customer_by_name(db, it.get("customer"))
     label = f"{it.get('customer') or ''} {it.get('name') or ''}".strip()
     if it.get("customer") and not c:
-        it["errors"].append(f"거래처 '{it['customer']}'가 없습니다. 거래처를 먼저 올리세요")
+        it["errors"].append(f"계정 '{it['customer']}'가 없습니다. 계정을 먼저 올리세요")
     if it.get("email") and "@" not in it["email"]:
         it["errors"].append("이메일 형식")
     primary = (it.get("is_primary") or "").upper() in ("Y", "O", "예", "주")
@@ -357,7 +360,7 @@ def _set_primary(db, customer_id, x):
     x.is_primary = True
 
 
-LEAD_F = ["name", "company", "title", "phone", "mobile", "email", "source", "industry", "description"]
+LEAD_F = ["name", "company", "title", "phone", "mobile", "email", "source", "industry", "country", "description"]
 
 
 def _do_lead(db, me, it, owner, seen, apply, reason):
@@ -372,7 +375,7 @@ def _do_lead(db, me, it, owner, seen, apply, reason):
     open_ = select(SalesLead).where(SalesLead.status != "converted")
     x = (db.scalar(open_.where(func.lower(SalesLead.email) == it["email"].lower()).limit(1)) if it.get("email") else None) or \
         db.scalar(open_.where(SalesLead.company == it["company"], SalesLead.name == it["name"]).limit(1))
-    vals = {f: it.get(f) for f in LEAD_F} | {"rating": rating}
+    vals = {f: it.get(f) for f in LEAD_F} | {"rating": rating, "country": countries.normalize(it.get("country"))}
     if x:
         changes = _changes(x, vals)
         if apply and changes and not it["errors"]:
@@ -387,7 +390,8 @@ def _do_lead(db, me, it, owner, seen, apply, reason):
     if db.scalar(select(SalesLead.id).where(SalesLead.status == "converted", func.lower(SalesLead.email) == (it.get("email") or "").lower()).limit(1)):
         it["warnings"].append("같은 이메일의 리드가 이미 전환됐습니다 (새 리드로 등록)")
     if apply and not it["errors"]:
-        x = SalesLead(**vals, is_foreign=is_foreign, status="new", owner_id=owner, created_by=me.id)
+        x = SalesLead(**vals, is_foreign=is_foreign, status="new", owner_id=owner, created_by=me.id,
+                      is_unread=owner is not None and owner != me.id)
         db.add(x)
         db.flush()
         log_change(db, me, "sales_lead", x.id, "create", None, vals, reason)
@@ -398,7 +402,7 @@ def _do_opp(db, me, it, owner, seen, apply, reason):
     label = it.get("name") or ""
     c = _customer_by_name(db, it.get("customer"))
     if it.get("customer") and not c:
-        it["errors"].append(f"거래처 '{it['customer']}'가 없습니다. 거래처를 먼저 올리세요")
+        it["errors"].append(f"계정 '{it['customer']}'가 없습니다. 계정을 먼저 올리세요")
     stage = _pick({k: v for k, v in OPP_STAGES.items() if k not in ("won", "lost")}, it.get("stage"), "단계", it) or "prospecting"
     amount = _num(it.get("amount"), it, "금액")
     prob = _num(it.get("probability"), it, "확률")
@@ -416,7 +420,7 @@ def _do_opp(db, me, it, owner, seen, apply, reason):
         _dup(seen, (c.id, it["name"].lower()), it)
         if db.scalar(select(SalesOpportunity.id).where(SalesOpportunity.customer_id == c.id,
                                                        func.lower(SalesOpportunity.name) == it["name"].lower()).limit(1)):
-            it["errors"].append("같은 거래처에 같은 이름의 영업기회가 이미 있습니다")
+            it["errors"].append("같은 계정에 같은 이름의 기회가 이미 있습니다")
     if apply and not it["errors"]:
         o = SalesOpportunity(name=it["name"], customer_id=c.id, stage=stage, amount=amount or 0, currency=cur,
                              probability=int(prob) if prob is not None else OPP_STAGES[stage][1], close_date=close,

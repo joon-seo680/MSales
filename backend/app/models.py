@@ -322,6 +322,8 @@ class SalesLead(Base):
     industry: Mapped[str | None] = mapped_column(String(100))
     rating: Mapped[str | None] = mapped_column(String(20))  # ACCOUNT_RATINGS
     is_foreign: Mapped[bool] = mapped_column(Boolean, default=False)
+    country: Mapped[str | None] = mapped_column(String(100))  # 국가 (countries.normalize 로 한 이름: 미국·일본 …)
+    is_unread: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # 소유자가 아직 안 열어 봄
     status: Mapped[str] = mapped_column(String(20), default="new", index=True)  # LEAD_STATUS
     description: Mapped[str | None] = mapped_column(Text)
     unqualified_reason: Mapped[str | None] = mapped_column(String(300))
@@ -333,6 +335,18 @@ class SalesLead(Base):
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=now_utc)
     updated_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class SalesRecentView(Base):
+    """사용자별 최근 조회 (목록의 '최근 조회 항목'). 같은 자료를 다시 열면 시각만 바뀐다."""
+    __tablename__ = "sales_recent_views"
+    __table_args__ = (UniqueConstraint("user_id", "entity", "entity_id", name="uq_sales_recent_view"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    entity: Mapped[str] = mapped_column(String(20))  # lead
+    entity_id: Mapped[int] = mapped_column(Integer)
+    viewed_at: Mapped[datetime] = mapped_column(UtcDateTime, default=now_utc)
 
 
 class SalesTarget(Base):
@@ -643,8 +657,8 @@ class SalesDocIssue(Base):
 
 
 # ---------- 첨부파일 · 저장 보고서 ----------
-TARGET_TYPES = {"account": "거래처", "contact": "연락처", "lead": "리드", "opportunity": "영업기회", "quote": "견적",
-                "order": "수주", "case": "고객 문의", "project": "프로젝트", "product": "제품"}
+TARGET_TYPES = {"account": "계정", "contact": "연락처", "lead": "리드", "opportunity": "기회", "quote": "견적",
+                "order": "수주", "case": "VOC", "project": "프로젝트", "product": "제품"}
 
 
 class SalesFile(Base):
@@ -787,3 +801,20 @@ class SalesPostMention(Base):
     post_id: Mapped[int] = mapped_column(ForeignKey("sales_posts.id", ondelete="CASCADE"), index=True)
     comment_id: Mapped[int | None] = mapped_column(ForeignKey("sales_post_comments.id", ondelete="CASCADE"))
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+
+
+class SalesforceImport(Base):
+    """Salesforce 백업 이관 기록 (tools/import_salesforce.py). SF 행마다 한 줄: 옮긴 곳·합친 곳·제외 사유·원래 담당자·원본.
+    같은 SF ID 는 다시 옮기지 않는다. main 의 같은 이름 표(kyw 의 0012)와 같은 칸이고 시각만 UTC 다."""
+    __tablename__ = "salesforce_imports"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sf_object: Mapped[str] = mapped_column(String(40), index=True)  # Account, Contact, Task …
+    sf_id: Mapped[str] = mapped_column(String(18), unique=True, index=True)
+    erp_table: Mapped[str | None] = mapped_column(String(40))
+    erp_id: Mapped[int | None] = mapped_column(Integer)
+    result: Mapped[str] = mapped_column(String(10), index=True)  # imported 옮김 | merged 합침 | excluded 제외
+    reason: Mapped[str | None] = mapped_column(String(300))
+    sf_owner_name: Mapped[str | None] = mapped_column(String(100))  # 원래 Salesforce 담당자 (담당자를 비운 경우에도 남음)
+    raw: Mapped[str | None] = mapped_column(Text)  # 원본 행 (JSON, 빈 칸 제외)
+    imported_at: Mapped[datetime] = mapped_column(UtcDateTime, default=now_utc)

@@ -56,7 +56,7 @@ export default function Users() {
         <p className="mb-1 font-semibold">역할별 권한</p>
         <ul className="list-disc pl-5">
           <li>관리자: 전체 기능 + 할인 승인·목표 입력·담당자 일괄 변경·결제조건·사용자 관리</li>
-          <li>영업: 리드·거래처·연락처·영업기회·견적·수주·고객 문의 등록/수정. 담당자로 지정할 수 있는 역할은 영업뿐입니다.</li>
+          <li>영업: 리드·계정·연락처·기회·견적·수주·VOC 등록/수정. 담당자로 지정할 수 있는 역할은 영업뿐입니다.</li>
           <li>회계(경영지원): 수주 진행 현황 조회, 선적 완료·입금 확인</li>
           <li>개발/생산: 수주 진행 현황 조회, 생산지시 등록·완료</li>
           <li>구매/자재: 수주 진행 현황 조회</li>
@@ -173,7 +173,7 @@ function UserForm({ user, isSelf, onClose, onSaved }) {
           <div className="col-span-2">
             <label className="label">이메일</label>
             <input className="input" type="email" value={form.email} onChange={set('email')} placeholder="name@example.com" />
-            <p className="mt-1 text-xs text-slate-500">견적서·메일을 보낼 때 참조로 들어가고, 거래처가 회신하면 이 주소로 옵니다.</p>
+            <p className="mt-1 text-xs text-slate-500">견적서·메일을 보낼 때 참조로 들어가고, 고객이 회신하면 이 주소로 옵니다.</p>
           </div>
           <div className="col-span-2">
             <label className="label">{isNew ? '초기 비밀번호 * (8자 이상)' : '비밀번호 재설정 (비우면 유지)'}</label>

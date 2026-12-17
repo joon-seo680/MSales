@@ -107,14 +107,14 @@ def notifications_for(db: Session, me: User) -> list[dict]:
             a.activity_date, "danger" if late else "warn")
     for o in db.scalars(select(SalesOpportunity).where(SalesOpportunity.owner_id == me.id, SalesOpportunity.stage.not_in(OPP_CLOSED),
                                                        SalesOpportunity.close_date < today).order_by(SalesOpportunity.close_date).limit(30)):
-        add("opportunity", f"opp:{o.id}", o.name, f"영업기회 · 마감 예정일 {o.close_date} 지남 (날짜를 바꾸거나 종료하세요)",
+        add("opportunity", f"opp:{o.id}", o.name, f"기회 · 마감 예정일 {o.close_date} 지남 (날짜를 바꾸거나 종료하세요)",
             f"/sales/opportunities/{o.id}", o.close_date, "danger")
     for k in db.scalars(select(SalesCase).where(SalesCase.owner_id == me.id, SalesCase.status != "closed",
                                                 (SalesCase.status == "new") | (SalesCase.due_date < today))
                         .order_by(SalesCase.created_at.desc()).limit(30)):
         late = k.due_date is not None and k.due_date < today
         add("case", f"case:{k.id}", f"{k.case_no} {k.subject}",
-            f"고객 문의 · {k.customer.name if k.customer else ''} · {'처리 기한 지남' if late else '새로 접수'}",
+            f"VOC · {k.customer.name if k.customer else ''} · {'처리 기한 지남' if late else '새로 접수'}",
             f"/sales/cases/{k.id}", k.created_at if not late else k.due_date, "danger" if late or k.priority == "high" else "info")
     if me.role in PERMISSIONS["sales.manage"]:
         for q in db.scalars(select(SalesQuote).where(SalesQuote.approval_status == "pending").order_by(SalesQuote.approval_requested_at)):

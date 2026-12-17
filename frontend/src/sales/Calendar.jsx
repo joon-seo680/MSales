@@ -38,7 +38,7 @@ export function CalendarPage() {
         <button className="btn-secondary" aria-label="이전 달" onClick={() => setYm(shiftMonth(ym, -1))}>‹</button>
         <button className="btn-secondary" onClick={() => setYm(today.slice(0, 7))}>오늘</button>
         <button className="btn-secondary" aria-label="다음 달" onClick={() => setYm(shiftMonth(ym, 1))}>›</button>
-        <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[130px]" />
+        <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[150px]" />
         {w && <button className="btn-primary" onClick={() => setModal({ day: ym === today.slice(0, 7) ? today : `${ym}-01` })}>새 일정</button>}
       </ListHeader>
       {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
@@ -148,15 +148,15 @@ function EventForm({ event: ev, day, meta, me, canWrite, onClose, onSaved }) {
             <div><label className="label">끝 *</label><input className="input" type="datetime-local" min={f.start_at} value={f.end_at} onChange={set('end_at')} /></div>
           </>}
           <div className="col-span-2"><label className="label">장소</label><input className="input" value={f.location} onChange={set('location')} /></div>
-          <div><label className="label">거래처</label><select className="input" value={f.customer_id} onChange={(e) => setF({ ...f, customer_id: e.target.value, opportunity_id: '' })}><option value="">-</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
-          <div><label className="label">영업기회</label><select className="input" value={f.opportunity_id} disabled={!f.customer_id} onChange={set('opportunity_id')}><option value="">-</option>{opps.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
+          <div><label className="label">계정</label><select className="input" value={f.customer_id} onChange={(e) => setF({ ...f, customer_id: e.target.value, opportunity_id: '' })}><option value="">-</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+          <div><label className="label">기회</label><select className="input" value={f.opportunity_id} disabled={!f.customer_id} onChange={set('opportunity_id')}><option value="">-</option>{opps.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
           <div><label className="label">담당</label><OwnerSelect value={f.owner_id} onChange={(v) => setF({ ...f, owner_id: v })} meta={meta} blank="(없음)" /></div>
           <div className="col-span-2"><label className="label">내용</label><textarea className="input" rows={3} value={f.description} onChange={set('description')} /></div>
         </fieldset>
         {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
         <div className="mt-3 flex gap-2">
           {ev && canWrite && <button type="button" className="btn-secondary text-red-600" onClick={async () => { if (await confirmDelete(`일정 '${ev.title}'`, `/sales/events/${ev.id}`)) onSaved() }}>삭제</button>}
-          {ev?.customer_id && <Link className="btn-secondary" to={`/sales/accounts/${ev.customer_id}`}>거래처 보기</Link>}
+          {ev?.customer_id && <Link className="btn-secondary" to={`/sales/accounts/${ev.customer_id}`}>계정 보기</Link>}
           <button type="button" className="btn-secondary ml-auto" onClick={onClose}>{canWrite ? '취소' : '닫기'}</button>
           {canWrite && <button className="btn-primary" disabled={busy || !f.title.trim()}>저장</button>}
         </div>

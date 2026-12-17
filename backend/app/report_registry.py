@@ -41,30 +41,30 @@ C, A, L, O, Q, S, V, K, P = (Customer, SalesAccount, SalesLead, SalesOpportunity
 
 
 def _cust() -> F:
-    return F("customer", "거래처", "relation", C.name)
+    return F("customer", "계정", "relation", C.name)
 
 
 def _opp() -> F:
-    return F("opportunity", "영업기회", "relation", O.name)
+    return F("opportunity", "기회", "relation", O.name)
 
 
 TYPES: dict[str, T] = {t.key: t for t in [
     T("lead", "리드", L, "/sales/leads/", [], [
         F("company", "회사", "text", L.company, nullable=False), F("name", "이름", "text", L.name, nullable=False),
         F("status", "상태", "enum", L.status, LEAD_STATUS, False), F("source", "경로", "text", L.source), F("industry", "업종", "text", L.industry),
-        F("rating", "등급", "enum", L.rating, ACCOUNT_RATINGS), F("is_foreign", "국내/해외", "enum", L.is_foreign, NATION, False),
+        F("rating", "등급", "enum", L.rating, ACCOUNT_RATINGS), F("is_foreign", "국내/해외", "enum", L.is_foreign, NATION, False), F("country", "국가", "text", L.country),
         F("email", "이메일", "text", L.email), F("phone", "전화", "text", L.phone), F("owner", "담당자", "user", L.owner_id),
         F("converted_at", "전환일", "datetime", L.converted_at), F("created_at", "등록일", "datetime", L.created_at, nullable=False),
     ], ["company", "name", "status", "source", "owner", "created_at"], "created_at", ("created_at", "desc")),
-    T("account", "거래처", C, "/sales/accounts/", [(A, A.customer_id == C.id)], [
-        F("name", "거래처", "text", C.name, nullable=False), F("account_type", "유형", "enum", A.account_type, ACCOUNT_TYPES),
+    T("account", "계정", C, "/sales/accounts/", [(A, A.customer_id == C.id)], [
+        F("name", "계정", "text", C.name, nullable=False), F("account_type", "유형", "enum", A.account_type, ACCOUNT_TYPES),
         F("rating", "등급", "enum", A.rating, ACCOUNT_RATINGS), F("industry", "업종", "text", A.industry), F("country", "국가", "text", C.country),
         F("is_foreign", "국내/해외", "enum", C.is_foreign, NATION, False), F("currency", "통화", "enum", C.currency, CUR, False),
         F("employees", "직원 수", "number", A.employees), F("owner", "담당자", "user", A.owner_id),
         F("created_at", "등록일", "datetime", C.created_at, nullable=False),
     ], ["name", "account_type", "rating", "country", "owner", "created_at"], "created_at", ("created_at", "desc")),
-    T("opportunity", "영업기회", O, "/sales/opportunities/", [(C, C.id == O.customer_id)], [
-        F("name", "영업기회", "text", O.name, nullable=False), _cust(), F("stage", "단계", "enum", O.stage, STAGES, False),
+    T("opportunity", "기회", O, "/sales/opportunities/", [(C, C.id == O.customer_id)], [
+        F("name", "기회", "text", O.name, nullable=False), _cust(), F("stage", "단계", "enum", O.stage, STAGES, False),
         F("amount", "금액", "money", O.amount, nullable=False), F("currency", "통화", "enum", O.currency, CUR, False),
         F("probability", "확률(%)", "number", O.probability, nullable=False), F("source", "경로", "text", O.source),
         F("next_step", "다음 할 일", "text", O.next_step), F("lost_reason", "실패 사유", "text", O.lost_reason),
@@ -91,8 +91,8 @@ TYPES: dict[str, T] = {t.key: t for t in [
         F("is_done", "완료", "enum", V.is_done, DONE, False), F("owner", "담당자", "user", V.owner_id),
         F("activity_date", "날짜", "date", V.activity_date, nullable=False),
     ], ["activity_date", "kind", "subject", "customer", "owner"], "activity_date", ("activity_date", "desc")),
-    T("case", "고객 문의", K, "/sales/cases/", [(C, C.id == K.customer_id)], [
-        F("case_no", "문의번호", "text", K.case_no, nullable=False), F("subject", "제목", "text", K.subject, nullable=False), _cust(),
+    T("case", "VOC", K, "/sales/cases/", [(C, C.id == K.customer_id)], [
+        F("case_no", "VOC 번호", "text", K.case_no, nullable=False), F("subject", "제목", "text", K.subject, nullable=False), _cust(),
         F("case_type", "유형", "enum", K.case_type, CASE_TYPES, False), F("priority", "중요도", "enum", K.priority, CASE_PRIORITY, False),
         F("status", "상태", "enum", K.status, CASE_STATUS, False), F("origin", "접수 경로", "enum", K.origin, CASE_ORIGIN),
         F("owner", "담당자", "user", K.owner_id), F("due_date", "처리 기한", "date", K.due_date),

@@ -22,12 +22,12 @@ def _link(db: Session, customer_id: int | None, opportunity_id: int | None) -> i
     if opportunity_id:
         o = db.get(SalesOpportunity, opportunity_id)
         if not o:
-            raise HTTPException(400, "영업기회를 찾을 수 없습니다.")
+            raise HTTPException(400, "기회를 찾을 수 없습니다.")
         if customer_id and customer_id != o.customer_id:
-            raise HTTPException(400, "영업기회의 거래처와 다른 거래처입니다.")
+            raise HTTPException(400, "기회의 계정과 다른 계정입니다.")
         return o.customer_id
     if customer_id and not db.get(Customer, customer_id):
-        raise HTTPException(400, "거래처를 확인하세요.")
+        raise HTTPException(400, "계정을 확인하세요.")
     return customer_id
 
 

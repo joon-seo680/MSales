@@ -88,17 +88,17 @@ def case_out(db: Session, k: SalesCase, names: dict | None = None) -> dict:
 def _get_case(db: Session, kid: int) -> SalesCase:
     k = db.get(SalesCase, kid)
     if not k:
-        raise HTTPException(404, "고객 문의를 찾을 수 없습니다.")
+        raise HTTPException(404, "VOC를 찾을 수 없습니다.")
     return k
 
 
 def _apply_case(db: Session, k: SalesCase, data: CaseIn) -> None:
     if not db.get(Customer, data.customer_id):
-        raise HTTPException(400, "거래처를 확인하세요.")
+        raise HTTPException(400, "계정을 확인하세요.")
     if data.contact_id:
         x = db.get(SalesContact, data.contact_id)
         if not x or x.customer_id != data.customer_id:
-            raise HTTPException(400, "연락처는 같은 거래처의 담당자만 고를 수 있습니다.")
+            raise HTTPException(400, "연락처는 같은 계정의 담당자만 고를 수 있습니다.")
     if data.case_type not in CASE_TYPES or data.priority not in CASE_PRIORITY or (data.origin and data.origin not in CASE_ORIGIN):
         raise HTTPException(400, "유형·중요도·접수 경로를 확인하세요.")
     if data.material_id:
@@ -108,7 +108,7 @@ def _apply_case(db: Session, k: SalesCase, data: CaseIn) -> None:
     if data.order_id:
         o = db.get(SalesOrder, data.order_id)
         if not o or o.customer_id != data.customer_id:
-            raise HTTPException(400, "관련 수주는 같은 거래처의 것만 고를 수 있습니다.")
+            raise HTTPException(400, "관련 수주는 같은 계정의 것만 고를 수 있습니다.")
     _owner_ok(db, data.owner_id, k.owner_id)
     for f in CASE_FIELDS:
         setattr(k, f, _clean(getattr(data, f)))
@@ -163,7 +163,7 @@ def create_case(data: CaseIn, db: Session = Depends(get_db), me: User = Depends(
 def update_case(kid: int, data: CaseIn, db: Session = Depends(get_db), me: User = Depends(require("sales.write"))):
     k = _get_case(db, kid)
     if k.status == "closed":
-        raise HTTPException(400, "종료된 문의는 고칠 수 없습니다. [다시 열기] 후 고치세요.")
+        raise HTTPException(400, "종료된 VOC는 고칠 수 없습니다. [다시 열기] 후 고치세요.")
     before = {f: getattr(k, f) for f in CASE_FIELDS}
     _apply_case(db, k, data)
     log_change(db, me, "sales_case", k.id, "update", before, {f: getattr(k, f) for f in CASE_FIELDS})
@@ -179,7 +179,7 @@ class CaseStatusIn(BaseModel):
 def case_status(kid: int, data: CaseStatusIn, db: Session = Depends(get_db), me: User = Depends(require("sales.write"))):
     k = _get_case(db, kid)
     if k.status == "closed":
-        raise HTTPException(400, "종료된 문의입니다. [다시 열기]를 쓰세요.")
+        raise HTTPException(400, "종료된 VOC입니다. [다시 열기]를 쓰세요.")
     if data.status not in CASE_STATUS or data.status == "closed":
         raise HTTPException(400, "상태를 확인하세요. 종료는 [종료]로 처리 결과와 함께 합니다.")
     if data.status != k.status:
@@ -197,7 +197,7 @@ class CloseIn(BaseModel):
 def close_case(kid: int, data: CloseIn, db: Session = Depends(get_db), me: User = Depends(require("sales.write"))):
     k = _get_case(db, kid)
     if k.status == "closed":
-        raise HTTPException(400, "이미 종료된 문의입니다.")
+        raise HTTPException(400, "이미 종료된 VOC입니다.")
     log_change(db, me, "sales_case", k.id, "status", {"status": k.status}, {"status": "closed"}, data.resolution.strip()[:300])
     k.status, k.resolution, k.closed_at, k.updated_at = "closed", data.resolution.strip(), now_utc(), now_utc()
     db.commit()
@@ -208,7 +208,7 @@ def close_case(kid: int, data: CloseIn, db: Session = Depends(get_db), me: User 
 def reopen_case(kid: int, db: Session = Depends(get_db), me: User = Depends(require("sales.write"))):
     k = _get_case(db, kid)
     if k.status != "closed":
-        raise HTTPException(400, "종료된 문의만 다시 열 수 있습니다.")
+        raise HTTPException(400, "종료된 VOC만 다시 열 수 있습니다.")
     log_change(db, me, "sales_case", k.id, "status", {"status": "closed"}, {"status": "working"})
     k.status, k.closed_at, k.updated_at = "working", None, now_utc()  # 처리 결과는 남겨 둠 (다시 종료할 때 고침)
     db.commit()
@@ -219,7 +219,7 @@ def reopen_case(kid: int, db: Session = Depends(get_db), me: User = Depends(requ
 def delete_case(kid: int, db: Session = Depends(get_db), me: User = Depends(require("sales.write"))):
     k = _get_case(db, kid)
     if db.scalar(select(SalesActivity.id).where(SalesActivity.case_id == k.id).limit(1)):
-        raise HTTPException(400, "처리 기록(활동)이 있는 문의는 삭제할 수 없습니다. [종료]로 처리하세요.")
+        raise HTTPException(400, "처리 기록(활동)이 있는 VOC는 삭제할 수 없습니다. [종료]로 처리하세요.")
     hard_delete(db, me, k, "sales_case", case_out(db, k))
     return {"ok": True}
 
@@ -297,7 +297,7 @@ def send_sales_mail(data: MailIn, db: Session = Depends(get_db), me: User = Depe
     if not to or bad:
         raise HTTPException(400, f"이메일 주소를 확인하세요: {', '.join(bad) or '받는 사람 없음'}")
     if not any((data.customer_id, data.contact_id, data.opportunity_id, data.case_id, data.lead_id)):
-        raise HTTPException(400, "메일을 기록할 곳(거래처·연락처·영업기회·문의·리드)을 고르세요.")
+        raise HTTPException(400, "메일을 기록할 곳(계정·연락처·기회·VOC·리드)을 고르세요.")
     files = []
     total = 0
     for f in data.attachments:

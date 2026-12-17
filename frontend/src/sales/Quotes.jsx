@@ -41,14 +41,14 @@ export function QuoteList() {
         <form className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: 'var(--border)' }} onSubmit={(e) => { e.preventDefault(); load() }}>
           <Pills tabs={STATUS_TABS} value={status} onChange={setStatus} />
           <span className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>{rows.length}건 · 공급가액 {Object.entries(sum).map(([c, v]) => money(v, c)).join(' · ') || 0}</span>
-          <div className="ml-auto flex gap-2">
-            <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[130px]" />
-            <input className="input w-[220px]" placeholder="번호·건명·거래처 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="ml-auto flex flex-wrap gap-2">
+            <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[150px]" />
+            <input className="input w-[255px]" placeholder="번호·건명·계정 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </form>
         <div className="overflow-x-auto">
           <table className="table">
-            <thead><tr><th>견적번호</th><th>견적일</th><th>거래처</th><th>건명</th><th>상태</th><th className="text-right">공급가액</th><th>유효기간</th><th>담당</th></tr></thead>
+            <thead><tr><th>견적번호</th><th>견적일</th><th>계정</th><th>건명</th><th>상태</th><th className="text-right">공급가액</th><th>유효기간</th><th>담당</th></tr></thead>
             <tbody>
               {pg.rows.map((r) => (
                 <tr key={r.id} className="cursor-pointer" onClick={() => navigate(`/sales/quotes/${r.id}`)}>
@@ -224,7 +224,7 @@ export function QuoteForm() {
     e.preventDefault()
     setError('')
     const ready = lines.filter((l) => l.material)
-    if (!f.customer_id) return setError('거래처를 고르세요.')
+    if (!f.customer_id) return setError('계정을 고르세요.')
     if (!ready.length) return setError('제품을 하나 이상 넣으세요.')
     if (ready.some((l) => !(Number(l.quantity) > 0) || l.unit_price === '')) return setError('제품마다 수량과 단가를 넣으세요.')
     setBusy(true)
@@ -248,7 +248,7 @@ export function QuoteForm() {
       <h1 className="text-[18px] font-bold">{id ? '견적 수정' : '새 견적'}</h1>
       {id && status === 'sent' && <p className="rounded bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800">이미 보낸 견적입니다. 고치면 '작성중'으로 돌아가니 다시 보내세요.</p>}
       <div className="card grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="col-span-2"><label className="label">거래처 *</label>
+        <div className="col-span-2"><label className="label">계정 *</label>
           <select className="input" value={f.customer_id} onChange={(e) => setF({ ...f, customer_id: e.target.value, contact_id: '', opportunity_id: '' })}>
             <option value="">고르세요</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.is_foreign ? ' (해외)' : ''}</option>)}
@@ -260,7 +260,7 @@ export function QuoteForm() {
             {contacts.map((c) => <option key={c.id} value={c.id}>{c.name}{c.title ? ` ${c.title}` : ''}</option>)}
           </select>
         </div>
-        <div><label className="label">영업기회</label>
+        <div><label className="label">기회</label>
           <select className="input" value={f.opportunity_id} onChange={set('opportunity_id')}>
             <option value="">-</option>
             {opps.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -354,7 +354,7 @@ export function QuoteDetail() {
       <div className="mb-2 text-[12.5px]"><Link className="text-blue-700 hover:underline" to="/sales/quotes">견적</Link> ›</div>
       <RecordHeader type="quote" title={`${x.quote_no}${x.title ? ` · ${x.title}` : ''}`} sub={<QuoteBadge q={x} />}
         fields={[
-          { label: '거래처', value: <Link className="text-blue-700 hover:underline" to={`/sales/accounts/${x.customer_id}`}>{x.customer_name}</Link> },
+          { label: '계정', value: <Link className="text-blue-700 hover:underline" to={`/sales/accounts/${x.customer_id}`}>{x.customer_name}</Link> },
           { label: '합계', value: money(x.total, x.currency) },
           { label: '견적일', value: fmtDate(x.quote_date) },
           { label: '유효기간', value: fmtDate(x.valid_until) },
@@ -416,7 +416,7 @@ export function QuoteDetail() {
         <div className="space-y-3">
           <Section title="상세">
             <Facts rows={[['연락처', x.contact_name && `${x.contact_name}${x.contact_email ? ` <${x.contact_email}>` : ''}`],
-              ['영업기회', x.opportunity_id && <Link className="text-blue-700 hover:underline" to={`/sales/opportunities/${x.opportunity_id}`}>{x.opportunity_name}</Link>],
+              ['기회', x.opportunity_id && <Link className="text-blue-700 hover:underline" to={`/sales/opportunities/${x.opportunity_id}`}>{x.opportunity_name}</Link>],
               ['통화·부가세', `${x.currency} · ${x.tax_rate}%`], ['납기 조건', x.delivery_terms], ['결제 조건', x.payment_terms],
               ['비고', x.note && <span className="whitespace-pre-line">{x.note}</span>], ['발송', x.sent_at && fmtDateTime(x.sent_at)],
               ['작성', fmtDateTime(x.created_at)]]} />
@@ -513,7 +513,7 @@ function AcceptModal({ x, onClose, onDone }) {
         <div className="col-span-2"><label className="label">메모</label><textarea className="input" rows={2} value={f.note} onChange={set('note')} /></div>
         <p className="col-span-2 text-[12px] text-slate-500">
           견적 품목·단가(할인 반영)로 수주를 만듭니다. 그다음은 수주 진행 화면에서 PI 발행 → 생산 → 선적 → 입금 순으로 이어집니다.
-          {x.opportunity_name && <> 연결된 영업기회 '{x.opportunity_name}'은 수주(금액 {money(x.subtotal, x.currency)})로 바뀝니다.</>}
+          {x.opportunity_name && <> 연결된 기회 '{x.opportunity_name}'은 수주(금액 {money(x.subtotal, x.currency)})로 바뀝니다.</>}
         </p>
         {error && <p className="col-span-2 text-sm text-red-600">{error}</p>}
         <div className="col-span-2 flex justify-end gap-2">

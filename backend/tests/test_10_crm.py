@@ -106,6 +106,30 @@ check(call("GET", "/sales/home", token=t1)["tasks"] == [], "완료하면 빠짐"
 a = call("GET", f"/sales/accounts/{cid}", token=t1)
 check(len(a["contacts"]) == 2 and len(a["opportunities"]) == 3 and a["open_count"] == 1, "거래처 상세")
 
+# 계정 목록 보기 (Salesforce 목록의 열)
+row = next(x for x in call("GET", "/sales/accounts?view=all", token=t1) if x["id"] == cid)
+check(row["country_label"] == "한국" and "record_type" in row and row["last_activity"] and row["last_activity"] == a["last_activity"] and row["updated_at"], "목록 열: 국가·유형·마지막 활동·수정 일자")
+check("record_type" not in call("GET", "/sales/accounts", token=t1)[0], "선택 칸용 목록은 기본 정보만")
+call("GET", "/sales/accounts?view=x", token=t1, expect=400)
+dv = call("POST", "/sales/accounts", {"customer": {"name": uniq("해외"), "is_foreign": True, "country": "USA", "currency": "USD"},
+                                      "profile": {"account_type": "partner", "description": "메모\n사업부: ADAS해외\n경로: 웹"}}, token=t1)["id"]
+for i in (cid, dv, cid):
+    call("POST", f"/sales/accounts/{i}/viewed", token=t1)
+rec = call("GET", "/sales/accounts?view=recent", token=t1)
+check([x["id"] for x in rec] == [cid, dv], "최근 조회 = 최근 순·중복 없음")
+check((rec[1]["country_label"], rec[1]["division"], rec[1]["record_type"], rec[1]["last_activity"]) == ("미국", "ADAS해외", "협력사", None), f"해외 계정 열: {rec[1]}")
+check(call("GET", "/sales/accounts?view=recent") == [], "최근 조회는 사용자마다 따로")
+call("POST", "/sales/accounts/999999/viewed", token=t1, expect=404)
+
+# 기회 목록의 최근 조회·단계 이력
+for i in (o1["id"], o3["id"], o1["id"]):
+    call("POST", f"/sales/opportunities/{i}/viewed", token=t1)
+check([x["id"] for x in call("GET", "/sales/opportunities?view=recent", token=t1)] == [o1["id"], o3["id"]], "기회 최근 조회")
+call("GET", "/sales/opportunities?view=x", token=t1, expect=400)
+hist = call("GET", f"/sales/opportunities/{o1['id']}/history", token=t1)
+check(hist[-1]["from_label"] is None and hist[-1]["to_label"] == "발굴" and len(hist) > 1 and all(h["from_label"] for h in hist[:-1]), f"단계 이력 {hist}")
+call("GET", f"/sales/opportunities/{o1['id']}/history", token=tb, expect=403)
+
 # 삭제: 활동이 있으면 영업기회·연락처 삭제 불가, 활동 지우면 됨
 call("DELETE", f"/sales/opportunities/{o3['id']}", token=t1, expect=409)
 call("DELETE", f"/sales/activities/{t['id']}", token=t1)

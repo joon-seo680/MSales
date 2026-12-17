@@ -166,7 +166,7 @@ def add_price(data: PriceIn, db: Session = Depends(get_db), me: User = Depends(r
     if not m or m.material_type in NON_STOCK_TYPES:
         raise HTTPException(400, "제품을 확인하세요.")
     if data.customer_id and not db.get(Customer, data.customer_id):
-        raise HTTPException(400, "거래처를 확인하세요.")
+        raise HTTPException(400, "계정을 확인하세요.")
     p = SalesPrice(material_id=m.id, customer_id=data.customer_id, currency=_cur(data.currency), unit_price=data.unit_price,
                    valid_from=data.valid_from, note=_clean(data.note), created_by=me.id)
     db.add(p)
@@ -260,15 +260,15 @@ def _get_quote(db: Session, qid: int) -> SalesQuote:
 def _links(db: Session, customer_id: int, contact_id: int | None, opportunity_id: int | None) -> Customer:
     c = db.get(Customer, customer_id)
     if not c:
-        raise HTTPException(400, "거래처를 확인하세요.")
+        raise HTTPException(400, "계정을 확인하세요.")
     if contact_id:
         x = db.get(SalesContact, contact_id)
         if not x or x.customer_id != customer_id:
-            raise HTTPException(400, "연락처는 같은 거래처의 담당자만 고를 수 있습니다.")
+            raise HTTPException(400, "연락처는 같은 계정의 담당자만 고를 수 있습니다.")
     if opportunity_id:
         o = db.get(SalesOpportunity, opportunity_id)
         if not o or o.customer_id != customer_id:
-            raise HTTPException(400, "영업기회는 같은 거래처의 것만 고를 수 있습니다.")
+            raise HTTPException(400, "기회는 같은 계정의 것만 고를 수 있습니다.")
     return c
 
 
@@ -622,7 +622,7 @@ def _notify_approvers(db: Session, x: SalesQuote, me: User) -> None:
     if not to or not (config.MAIL_OUTBOX or config.SMTP_HOST or config.MAIL_METHOD == "graph"):
         return
     o = quote_out(db, x, full=False)
-    body = (f"{me.name} 님이 견적 할인 승인을 요청했습니다.\n\n견적: {x.quote_no} {x.title or ''}\n거래처: {o['customer_name']}\n"
+    body = (f"{me.name} 님이 견적 할인 승인을 요청했습니다.\n\n견적: {x.quote_no} {x.title or ''}\n계정: {o['customer_name']}\n"
             f"공급가액: {o['subtotal']:,.0f} {x.currency}\n최대 할인율: {o['max_discount']:g}%\n사유: {x.approval_note or '-'}\n\n"
             "M.SALES > 견적 > 승인 대기에서 승인·반려하세요.")
     with write_lock_released(db):
@@ -744,7 +744,7 @@ def _apply_order(db: Session, o: SalesOrder, data: OrderIn) -> None:
     _owner_ok(db, data.owner_id, o.owner_id)
     _check_lines(db, data.lines)
     if o.id and o.pi_no and data.customer_id != o.customer_id:
-        raise HTTPException(400, "PI 를 발행한 수주는 거래처를 바꿀 수 없습니다.")
+        raise HTTPException(400, "PI 를 발행한 수주는 계정을 바꿀 수 없습니다.")
     if o.id and o.shipped_date:
         raise HTTPException(400, "선적 완료한 수주는 고칠 수 없습니다.")
     for f in ("customer_id", "opportunity_id", "customer_po_no", "order_date", "due_date", "note", "owner_id"):

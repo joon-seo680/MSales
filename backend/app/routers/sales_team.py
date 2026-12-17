@@ -30,11 +30,11 @@ router = APIRouter(prefix="/sales", tags=["영업 팀 관리"])
 # 종류: (이름, 모델, 변경이력 이름, 진행 중 조건, id 칸)
 def _kinds():
     return {
-        "accounts": ("거래처", SalesAccount, "sales_account", None, SalesAccount.customer_id),
+        "accounts": ("계정", SalesAccount, "sales_account", None, SalesAccount.customer_id),
         "contacts": ("연락처", SalesContact, "sales_contact", SalesContact.is_active.is_(True), SalesContact.id),
-        "opportunities": ("영업기회", SalesOpportunity, "sales_opportunity", SalesOpportunity.stage.not_in(OPP_CLOSED), SalesOpportunity.id),
+        "opportunities": ("기회", SalesOpportunity, "sales_opportunity", SalesOpportunity.stage.not_in(OPP_CLOSED), SalesOpportunity.id),
         "leads": ("리드", SalesLead, "sales_lead", SalesLead.status.in_(("new", "working", "qualified")), SalesLead.id),
-        "cases": ("고객 문의", SalesCase, "sales_case", SalesCase.status != "closed", SalesCase.id),
+        "cases": ("VOC", SalesCase, "sales_case", SalesCase.status != "closed", SalesCase.id),
         "tasks": ("할 일", SalesActivity, "sales_activity", SalesActivity.is_done.is_(False), SalesActivity.id),
         "quotes": ("견적", SalesQuote, "sales_quote", SalesQuote.status.in_(("draft", "sent")), SalesQuote.id),
         "orders": ("수주", SalesOrder, "sales_order", SalesOrder.status == "open", SalesOrder.id),
@@ -100,6 +100,8 @@ def transfer(data: TransferIn, db: Session = Depends(get_db), me: User = Depends
         for r in rows:
             rid = r.customer_id if kind == "accounts" else r.id
             r.owner_id = dst.id
+            if kind == "leads":
+                r.is_unread = dst.id != me.id  # 새 담당자가 열어 볼 때까지 '읽지 않음'
             if hasattr(r, "updated_at"):
                 r.updated_at = now_utc()
             log_change(db, me, entity, rid, "owner", {"owner_id": src.id}, {"owner_id": dst.id}, reason)
@@ -228,21 +230,21 @@ def weekly_excel(week_start: date | None = None, owner_id: int | None = None,
     money = lambda m: ", ".join(f"{v:,.0f} {c}" if c in ("KRW", "JPY") else f"{v:,.2f} {c}" for c, v in m.items())  # noqa: E731
     excel.sheet(wb, "요약", "주간 영업 보고", info,
                 [("담당", "text", 12), ("활동", "qty", 7)] + [(v, "qty", 7) for v in kinds.values()]
-                + [("새 영업기회", "qty", 10), ("단계 변경", "qty", 9), ("수주", "qty", 7), ("실주", "qty", 7), ("수주 금액", "text", 22),
-                   ("견적", "qty", 7), ("수주(주문)", "qty", 9), ("주문 금액", "text", 22), ("문의 접수", "qty", 9), ("문의 종료", "qty", 9),
+                + [("새 기회", "qty", 10), ("단계 변경", "qty", 9), ("수주", "qty", 7), ("실주", "qty", 7), ("수주 금액", "text", 22),
+                   ("견적", "qty", 7), ("수주(주문)", "qty", 9), ("주문 금액", "text", 22), ("VOC 접수", "qty", 9), ("VOC 종료", "qty", 9),
                    ("다음 주 할 일", "qty", 11), ("지난 할 일", "qty", 10)],
                 [[o["owner_name"], o["activity_total"]] + [o["activities"].get(k, 0) for k in kinds]
                  + [o["new_opps"], o["stage_changes"], o["won"], o["lost"], money(o["won_amount"]), o["quotes"], o["orders"],
                     money(o["order_amount"]), o["cases_new"], o["cases_closed"], o["next_tasks"], o["overdue_tasks"]] for o in r["owners"]])
-    opp_cols = [("담당", "text", 10), ("영업기회", "text", 30), ("거래처", "text", 20), ("단계", "text", 8), ("통화", "text", 6),
+    opp_cols = [("담당", "text", 10), ("기회", "text", 30), ("계정", "text", 20), ("단계", "text", 8), ("통화", "text", 6),
                 ("금액", "won", 16), ("마감일", "date", 12)]
-    excel.sheet(wb, "새 영업기회", "이번 주 새 영업기회", info[:1], opp_cols,
+    excel.sheet(wb, "새 기회", "이번 주 새 기회", info[:1], opp_cols,
                 [[x["owner_name"], x["name"], x["customer_name"], x["stage_label"], x["currency"], x["amount"], x["close_date"]] for x in r["new_opportunities"]])
     excel.sheet(wb, "수주·실주", "이번 주 수주·실주", info[:1], opp_cols + [("실주 사유", "text", 30)],
                 [[x["owner_name"], x["name"], x["customer_name"], x["stage_label"], x["currency"], x["amount"], x["close_date"], x.get("lost_reason")]
                  for x in r["closed"]])
     excel.sheet(wb, "단계 변경", "이번 주 단계 변경", info[:1],
-                [("담당", "text", 10), ("영업기회", "text", 30), ("거래처", "text", 20), ("이전", "text", 8), ("바뀐 단계", "text", 10),
+                [("담당", "text", 10), ("기회", "text", 30), ("계정", "text", 20), ("이전", "text", 8), ("바뀐 단계", "text", 10),
                  ("통화", "text", 6), ("금액", "won", 16), ("바꾼 날", "date", 12)],
                 [[x["owner_name"], x["name"], x["customer_name"], x["from_stage"], x["to_stage"], x["currency"], x["amount"], to_kst(x["changed_at"]).date()]
                  for x in r["stage_changes"]])

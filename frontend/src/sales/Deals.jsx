@@ -49,14 +49,14 @@ export function DealBoard() {
         <form className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: 'var(--border)' }} onSubmit={(e) => { e.preventDefault(); load() }}>
           <Pills tabs={tabs} value={view} onChange={(k) => setSp(k ? { view: k } : {})} />
           <div className="ml-auto flex flex-wrap gap-2">
-            {can('sales.read') && <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[130px]" />}
-            <input className="input w-[230px]" placeholder="PI·수주번호·고객 PO·거래처 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
+            {can('sales.read') && <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[150px]" />}
+            <input className="input w-[270px]" placeholder="PI·수주번호·고객 PO·계정 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </form>
         {error && <p className="px-4 pt-2 text-sm text-red-600">{error}</p>}
         <div className="overflow-x-auto">
           <table className="table">
-            <thead><tr><th>거래처</th><th>PI · 수주번호</th><th className="text-right">금액</th><th>결제조건</th><th>단계</th><th>입금</th><th>다음 기한</th><th>담당</th></tr></thead>
+            <thead><tr><th>계정</th><th>PI · 수주번호</th><th className="text-right">금액</th><th>결제조건</th><th>단계</th><th>입금</th><th>다음 기한</th><th>담당</th></tr></thead>
             <tbody>
               {pg.rows.map((d) => (
                 <tr key={d.id} className="cursor-pointer" onClick={() => navigate(`/sales/deals/${d.id}`)}>
@@ -190,7 +190,7 @@ export function DealDetail() {
       <div className="mb-2 text-[12.5px]"><Link className="text-blue-700 hover:underline" to="/sales/deals">수주 진행 현황</Link> ›</div>
       <RecordHeader type="deal" title={`${d.pi_no ?? d.order_no} · ${d.customer_name}`} sub={<><Badge cls={DEAL_COLOR[d.stage]}>{d.stage_label}</Badge>{d.overdue && <> <Badge cls="bg-red-100 text-red-700">입금 기한 지남</Badge></>}</>}
         fields={[
-          { label: '거래처', value: name }, { label: '합계', value: money(d.total, d.currency) }, { label: '결제조건', value: d.payment_term },
+          { label: '계정', value: name }, { label: '합계', value: money(d.total, d.currency) }, { label: '결제조건', value: d.payment_term },
           { label: '다음 기한', value: <Due d={d} /> }, { label: '납기', value: fmtDate(d.due_date) }, { label: '담당', value: d.owner_name ?? '담당 없음' }]}>
         {open && !d.pi_no && d.can.pi && <button className="btn-primary" onClick={() => setModal('pi')}>PI 발행</button>}
         {sales && d.pi_no && d.quote_id && <button className="btn-secondary" onClick={() => piPdf(d.is_foreign ? 'en' : 'ko')}>PI 보기 (PDF)</button>}
@@ -256,7 +256,7 @@ export function DealDetail() {
             <Facts rows={[
               ['수주', sales ? <Link className="text-blue-700 hover:underline" to={`/sales/orders/${d.id}`}>{d.order_no}</Link> : d.order_no],
               ['견적', d.quote_id && (sales ? <Link className="text-blue-700 hover:underline" to={`/sales/quotes/${d.quote_id}`}>{d.quote_no}</Link> : d.quote_no)],
-              ['영업기회', d.opportunity_id && (sales ? <Link className="text-blue-700 hover:underline" to={`/sales/opportunities/${d.opportunity_id}`}>{d.opportunity_name}</Link> : d.opportunity_name)],
+              ['기회', d.opportunity_id && (sales ? <Link className="text-blue-700 hover:underline" to={`/sales/opportunities/${d.opportunity_id}`}>{d.opportunity_name}</Link> : d.opportunity_name)],
               ['고객 PO', d.customer_po_no], ['수주일', fmtDate(d.order_date)], ['PI 발행', d.pi_date && `${fmtDate(d.pi_date)}${d.pi_by_name ? ` · ${d.pi_by_name}` : ''}`],
               ['선적', d.shipped_date && `${fmtDate(d.shipped_date)}${d.shipped_by_name ? ` · ${d.shipped_by_name}` : ''}`], ['메모', d.note && <span className="whitespace-pre-line">{d.note}</span>]]} />
           </Section>

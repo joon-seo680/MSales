@@ -111,7 +111,7 @@ export function SalesHome() {
           <h1 className="text-[18px] font-bold">{user.name}님, 안녕하세요</h1>
         </div>
         <div className="ml-auto flex flex-wrap gap-2">
-          <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[140px]" />
+          <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[165px]" />
         </div>
       </div>
       {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
@@ -122,30 +122,30 @@ export function SalesHome() {
             <MoneyKpi label="이번 분기 수주" value={h.won_quarter} />
             <Kpi label="분기 수주율" value={h.win_rate_quarter == null ? '-' : `${h.win_rate_quarter}%`} sub="수주 ÷ (수주+실주), 이번 분기 종료 건" />
             <MoneyKpi label="진행 중 파이프라인" value={pipeTotal} sub={`${h.pipeline.reduce((s, p) => s + p.count, 0)}건`} />
-            <Kpi label="마감일 지난 영업기회" value={`${h.overdue_opportunities}건`} tone={h.overdue_opportunities ? 'var(--danger)' : undefined} sub="진행 중인데 마감 예정일이 지남" />
+            <Kpi label="마감일 지난 기회" value={`${h.overdue_opportunities}건`} tone={h.overdue_opportunities ? 'var(--danger)' : undefined} sub="진행 중인데 마감 예정일이 지남" />
           </div>
           <DealStrip owner={owner} />
           <GoalStrip owner={owner} manage={can('sales.manage')} />
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
             <div className="space-y-3">
               <Section title="단계별 파이프라인">
                 <div className="space-y-2.5 px-4 py-3">
                   {h.pipeline.map((p) => (
                     <div key={p.stage} className="flex items-center gap-3 text-[13px]">
-                      <div className="w-[52px] flex-none font-semibold">{p.label}</div>
+                      <div className="w-[60px] flex-none font-semibold">{p.label}</div>
                       <div className="h-5 flex-1 overflow-hidden rounded" style={{ background: 'var(--surface-alt)' }}>
                         <div className="h-full rounded" style={{ width: `${(krw(p.amount) / maxKrw) * 100}%`, background: 'var(--info)', minWidth: p.count ? 4 : 0 }} />
                       </div>
-                      <div className="w-auto flex-none truncate text-right sm:w-[230px]" style={{ color: 'var(--text-muted)' }}>{p.count}건 · {moneys(p.amount)}</div>
+                      <div className="w-auto max-w-[62%] flex-none text-right sm:w-[280px] sm:max-w-none sm:truncate" style={{ color: 'var(--text-muted)' }}>{p.count}건 · {moneys(p.amount)}</div>
                     </div>
                   ))}
                   <div className="text-[11.5px]" style={{ color: 'var(--text-faint)' }}>막대 길이는 원화 금액 기준</div>
                 </div>
               </Section>
-              <Section type="opportunity" title="진행 중인 영업기회" action={<Link className="text-[12.5px] text-blue-700 hover:underline" to="/sales/opportunities">전체 보기 →</Link>}>
+              <Section type="opportunity" title="진행 중인 기회" action={<Link className="text-[12.5px] text-blue-700 hover:underline" to="/sales/opportunities">전체 보기 →</Link>}>
                 {h.open_opportunities.length ? (
                   <table className="table">
-                    <thead><tr><th>영업기회명</th><th>거래처</th><th>단계</th><th className="text-right">금액</th><th>마감일</th></tr></thead>
+                    <thead><tr><th>기회명</th><th>계정</th><th>단계</th><th className="text-right">금액</th><th>마감일</th></tr></thead>
                     <tbody>
                       {h.open_opportunities.map((o) => (
                         <tr key={o.id} className="cursor-pointer" onClick={() => navigate(`/sales/opportunities/${o.id}`)}>
@@ -156,7 +156,7 @@ export function SalesHome() {
                       ))}
                     </tbody>
                   </table>
-                ) : <Empty>진행 중인 영업기회가 없습니다.</Empty>}
+                ) : <Empty>진행 중인 기회가 없습니다.</Empty>}
               </Section>
             </div>
             <div className="space-y-3">
@@ -185,7 +185,7 @@ function OpenCases({ owner }) {
   useEffect(() => { api('/sales/cases', { params: { owner_id: owner } }).then(setRows).catch(() => setRows([])) }, [owner])
   if (!rows?.length) return null
   return (
-    <Section type="case" title="처리할 고객 문의" count={rows.length} action={<Link className="text-[12.5px] text-blue-700 hover:underline" to="/sales/cases">전체 보기 →</Link>}>
+    <Section type="case" title="처리할 VOC" count={rows.length} action={<Link className="text-[12.5px] text-blue-700 hover:underline" to="/sales/cases">전체 보기 →</Link>}>
       <table className="table">
         <tbody>
           {rows.slice(0, 5).map((r) => (

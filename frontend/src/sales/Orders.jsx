@@ -34,12 +34,12 @@ export function OrderList() {
         <form className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: 'var(--border)' }} onSubmit={(e) => { e.preventDefault(); load() }}>
           <Pills tabs={TABS} value={status} onChange={setStatus} />
           <span className="text-[12.5px] text-slate-500">{rows.length}건</span>
-          <input className="input ml-auto w-[240px]" placeholder="수주번호·고객 PO·거래처 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input ml-auto w-[280px]" placeholder="수주번호·고객 PO·계정 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
         </form>
         {error && <p className="px-4 pt-2 text-sm text-red-600">{error}</p>}
         <div className="overflow-x-auto">
           <table className="table">
-            <thead><tr><th>수주번호</th><th>수주일</th><th>거래처</th><th>고객 PO</th><th>납기</th><th>진행</th><th className="text-right">공급가액</th><th>담당</th></tr></thead>
+            <thead><tr><th>수주번호</th><th>수주일</th><th>계정</th><th>고객 PO</th><th>납기</th><th>진행</th><th className="text-right">공급가액</th><th>담당</th></tr></thead>
             <tbody>
               {pg.rows.map((r) => (
                 <tr key={r.id} className="cursor-pointer" onClick={() => navigate(`/sales/orders/${r.id}`)}>
@@ -98,7 +98,7 @@ export function OrderDetail() {
       <div className="mb-2 text-[12.5px]"><Link className="text-blue-700 hover:underline" to="/sales/orders">수주</Link> ›</div>
       <RecordHeader type="order" title={o.order_no} sub={<OrderBadge o={o} />}
         fields={[
-          { label: '거래처', value: <Link className="text-blue-700 hover:underline" to={`/sales/accounts/${o.customer_id}`}>{o.customer_name}</Link> },
+          { label: '계정', value: <Link className="text-blue-700 hover:underline" to={`/sales/accounts/${o.customer_id}`}>{o.customer_name}</Link> },
           { label: '고객 PO', value: o.customer_po_no },
           { label: '수주일', value: fmtDate(o.order_date) },
           { label: '납기', value: <span className={o.overdue ? 'text-red-600' : ''}>{fmtDate(o.due_date)}</span> },
@@ -143,7 +143,7 @@ export function OrderDetail() {
         <div className="space-y-3">
           <Section title="상세">
             <Facts rows={[['견적', o.quote_id && <Link className="text-blue-700 hover:underline" to={`/sales/quotes/${o.quote_id}`}>{o.quote_no}</Link>],
-              ['영업기회', o.opportunity_id && <Link className="text-blue-700 hover:underline" to={`/sales/opportunities/${o.opportunity_id}`}>{o.opportunity_name}</Link>],
+              ['기회', o.opportunity_id && <Link className="text-blue-700 hover:underline" to={`/sales/opportunities/${o.opportunity_id}`}>{o.opportunity_name}</Link>],
               ['PI 번호', d.pi_no], ['결제조건', d.payment_term], ['통화·부가세', `${o.currency} · ${o.tax_rate}%`],
               ['메모', o.note && <span className="whitespace-pre-line">{o.note}</span>], ['등록', fmtDateTime(o.created_at)]]} />
           </Section>
@@ -196,7 +196,7 @@ export function OrderForm() {
     e.preventDefault()
     setError('')
     const ready = lines.filter((l) => l.material)
-    if (!f.customer_id) return setError('거래처를 고르세요.')
+    if (!f.customer_id) return setError('계정을 고르세요.')
     if (!ready.length) return setError('제품을 하나 이상 넣으세요.')
     if (ready.some((l) => !(Number(l.quantity) > 0) || l.unit_price === '')) return setError('제품마다 수량과 단가를 넣으세요.')
     setBusy(true)
@@ -218,13 +218,13 @@ export function OrderForm() {
       <h1 className="text-[18px] font-bold">{id ? '수주 수정' : '직접 수주 등록'}</h1>
       {!id && <p className="rounded bg-slate-50 px-3 py-2 text-[12.5px] text-slate-600">견적을 거친 주문은 견적 화면의 [수주]로 등록하세요. 여기는 전화·메일로 바로 받은 주문용입니다.</p>}
       <div className="card grid grid-cols-2 gap-3 md:grid-cols-4">
-        <div className="col-span-2"><label className="label">거래처 *</label>
-          <select className="input" value={f.customer_id} disabled={locked} title={locked ? 'PI 를 발행한 수주는 거래처를 바꿀 수 없습니다' : undefined} onChange={(e) => setF({ ...f, customer_id: e.target.value, opportunity_id: '' })}>
+        <div className="col-span-2"><label className="label">계정 *</label>
+          <select className="input" value={f.customer_id} disabled={locked} title={locked ? 'PI 를 발행한 수주는 계정을 바꿀 수 없습니다' : undefined} onChange={(e) => setF({ ...f, customer_id: e.target.value, opportunity_id: '' })}>
             <option value="">고르세요</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}{a.is_foreign ? ' (해외)' : ''}</option>)}
           </select>
         </div>
-        <div><label className="label">영업기회</label>
+        <div><label className="label">기회</label>
           <select className="input" value={f.opportunity_id} onChange={set('opportunity_id')}>
             <option value="">-</option>
             {opps.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}

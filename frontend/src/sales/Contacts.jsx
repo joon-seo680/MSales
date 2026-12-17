@@ -35,14 +35,14 @@ export function ContactList() {
           <span className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>{rows.length}건</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1 text-[12.5px]"><input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} />사용중지 포함</label>
-            <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[130px]" />
-            <input className="input w-[240px]" placeholder="이름·거래처·전화·이메일 검색 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
+            <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[150px]" />
+            <input className="input w-[280px]" placeholder="이름·계정·전화·이메일 검색 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </form>
         {error && <p className="px-4 pt-2 text-sm text-red-600">{error}</p>}
         <div className="overflow-x-auto">
           <table className="table">
-            <thead><tr><th>이름</th><th>거래처</th><th>직책</th><th>부서</th><th>전화</th><th>휴대폰</th><th>이메일</th><th>담당 영업</th></tr></thead>
+            <thead><tr><th>이름</th><th>계정</th><th>직책</th><th>부서</th><th>전화</th><th>휴대폰</th><th>이메일</th><th>담당 영업</th></tr></thead>
             <tbody>
               {pg.rows.map((x) => (
                 <tr key={x.id} className={`cursor-pointer ${x.is_active ? '' : 'text-slate-400'}`} onClick={() => navigate(`/sales/contacts/${x.id}`)}>
@@ -93,9 +93,9 @@ export function ContactForm({ meta, contact, initial, onClose, onSaved }) {
   return (
     <Modal title={contact ? `연락처 수정 — ${contact.name}` : '새 연락처'} onClose={onClose}>
       <form onSubmit={save} className="grid grid-cols-2 gap-3">
-        <div className="col-span-2"><label className="label">거래처 *</label>
+        <div className="col-span-2"><label className="label">계정 *</label>
           <select className="input" value={f.customer_id} onChange={set('customer_id')} disabled={!!initial?.customer_id}>
-            <option value="">거래처 선택</option>
+            <option value="">계정 선택</option>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
         </div>
@@ -111,7 +111,7 @@ export function ContactForm({ meta, contact, initial, onClose, onSaved }) {
             <OwnerOptions meta={meta} value={f.owner_id} />
           </select>
         </div>
-        <label className="flex items-center gap-1.5 self-end pb-2 text-sm"><input type="checkbox" checked={f.is_primary} onChange={set('is_primary')} />주 담당자 (거래처마다 한 명)</label>
+        <label className="flex items-center gap-1.5 self-end pb-2 text-sm"><input type="checkbox" checked={f.is_primary} onChange={set('is_primary')} />주 담당자 (계정마다 한 명)</label>
         <div className="col-span-2"><label className="label">메모</label><textarea className="input" rows={3} value={f.note ?? ''} onChange={set('note')} /></div>
         {error && <p className="col-span-2 text-sm text-red-600">{error}</p>}
         <div className="col-span-2 flex justify-end gap-2">
@@ -151,7 +151,7 @@ export function ContactDetail() {
       <div className="mb-2 text-[12.5px]"><Link className="text-blue-700 hover:underline" to="/sales/contacts">연락처</Link> ›</div>
       <RecordHeader type="contact" title={x.name} sub={x.is_active ? (x.is_primary ? '주 담당자' : null) : '사용중지'}
         fields={[
-          { label: '거래처', value: <Link className="text-blue-700 hover:underline" to={`/sales/accounts/${x.customer_id}`}>{x.customer_name}</Link> },
+          { label: '계정', value: <Link className="text-blue-700 hover:underline" to={`/sales/accounts/${x.customer_id}`}>{x.customer_name}</Link> },
           { label: '직책', value: x.title },
           { label: '전화', value: <Tel n={x.phone} /> },
           { label: '휴대폰', value: <Tel n={x.mobile} /> },
@@ -159,7 +159,7 @@ export function ContactDetail() {
         ]}>
         {can('sales.write') && (
           <>
-            <button className="btn-secondary" onClick={() => setModal('opp')}>새 영업기회</button>
+            <button className="btn-secondary" onClick={() => setModal('opp')}>새 기회</button>
             <button className="btn-secondary" onClick={toggle}>{x.is_active ? '사용중지' : '다시 사용'}</button>
             <button className="btn-secondary" onClick={del}>삭제</button>
             <button className="btn-primary" onClick={() => setModal('edit')}>수정</button>
@@ -172,7 +172,7 @@ export function ContactDetail() {
             <h3 className="mb-3 text-[14px] font-bold">상세</h3>
             <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:gap-x-6">
               <Field label="이름">{x.name}</Field>
-              <Field label="거래처">{x.customer_name}</Field>
+              <Field label="계정">{x.customer_name}</Field>
               <Field label="직책">{x.title}</Field>
               <Field label="부서">{x.department}</Field>
               <Field label="전화"><Tel n={x.phone} /></Field>
@@ -182,10 +182,10 @@ export function ContactDetail() {
               <Field label="메모" wide>{x.note}</Field>
             </div>
           </div>
-          <Section type="opportunity" title="영업기회" count={x.opportunities.length}>
+          <Section type="opportunity" title="기회" count={x.opportunities.length}>
             {x.opportunities.length ? (
               <table className="table">
-                <thead><tr><th>영업기회명</th><th>단계</th><th className="text-right">금액</th><th>마감일</th></tr></thead>
+                <thead><tr><th>기회명</th><th>단계</th><th className="text-right">금액</th><th>마감일</th></tr></thead>
                 <tbody>
                   {x.opportunities.map((o) => (
                     <tr key={o.id} className="cursor-pointer" onClick={() => navigate(`/sales/opportunities/${o.id}`)}>
@@ -195,7 +195,7 @@ export function ContactDetail() {
                   ))}
                 </tbody>
               </table>
-            ) : <Empty>이 연락처와 연결된 영업기회가 없습니다.</Empty>}
+            ) : <Empty>이 연락처와 연결된 기회가 없습니다.</Empty>}
           </Section>
         </div>
         <ActivityPanel link={{ contact_id: x.id }} mail={{ pick: { customer_id: x.customer_id }, to: [x.email] }} />

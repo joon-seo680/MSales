@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, CURRENCIES } from '../api'
 import { useAuth } from '../auth'
 import Modal from '../components/Modal'
-import Pager, { usePaged } from '../components/Pager'
+import { fmtDateSf, kstDate, timeMs } from '../time'
 import ActivityPanel from './Activities'
 import { QuoteSection } from './Quotes'
 import { CaseSection } from './Cases'
@@ -12,84 +12,71 @@ import { FileSection } from './Files'
 import { PostPanel } from './Chatter'
 import { ContactForm } from './Contacts'
 import { OppForm } from './Opportunities'
+import ListView, { When } from './ListView'
+import { COLUMNS, haystack, ownerFull } from './accountColumns'
 import {
-  Empty, Field, ListHeader, OrderBadge, OwnerSelect, OwnerOptions, Pills, RecordHeader, Section, StageBadge, Tabs, Tel, fmtDate, money, moneys, addDays, urlQ, useMeta, useOwnerFilter,
+  Empty, Field, OrderBadge, OwnerSelect, OwnerOptions, RecordHeader, Section, StageBadge, Tabs, Tel, fmtDate, money, moneys, addDays, useMeta, useOwnerFilter,
 } from './common'
 
 // 거래처 = M.MFG 고객. 영업은 새 거래처 등록과 영업정보(담당·유형·등급·업종 등)만 고친다
+
+const customerOf = (foreign) => (rows) => rows.filter((r) => r.record_type === '고객' && r.is_foreign === foreign)
+const ALL = { view: 'all' }
+const G = '목록 보기'
+const VIEWS = [
+  { key: 'all', label: '모든 계정', group: G, params: ALL },
+  { key: 'recent', label: '최근 조회 항목', group: G, params: { view: 'recent' }, sort: null, sortLabel: '최근 조회 순', empty: '아직 열어 본 계정이 없습니다. 계정을 열면 여기에 최근 순으로 쌓입니다.' },
+  { key: 'mine', label: '내 계정', group: G, params: ALL, prep: (rows, me) => rows.filter((r) => r.owner_id === me.id), filter: '내 계정', empty: '내가 담당하는 계정이 없습니다.' },
+  { key: 'foreign', label: '해외 고객', group: G, params: ALL, prep: customerOf(true), filter: '국가, 계정 레코드 유형' },
+  { key: 'domestic', label: '국내 고객', group: G, params: ALL, prep: customerOf(false), filter: '국가, 계정 레코드 유형' },
+  { key: 'competitor', label: '경쟁사', group: G, params: ALL, prep: (rows) => rows.filter((r) => r.record_type === '경쟁사'), filter: '계정 레코드 유형' },
+  { key: 'new', label: '신규 등록 계정', group: G, params: ALL, sort: null, sortLabel: '최근 등록 순', filter: '최근 30일 등록', empty: '최근 30일 안에 등록한 계정이 없습니다.',
+    prep: (rows) => rows.filter((r) => kstDate(r.created_at) >= addDays(-30)).sort((x, y) => timeMs(y.created_at) - timeMs(x.created_at)) },
+  { key: 'dormant', label: '휴면 계정', group: G, render: () => <DormantView /> },
+]
+
+// 휴면 계정: 수주 기준이라 열이 다르다
+function DormantView() {
+  const meta = useMeta()
+  const [owner, setOwner] = useOwnerFilter('accounts')
+  return (
+    <>
+      <div className="flex justify-end px-4 pt-2.5"><OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[176px]" /></div>
+      <DormantList owner={owner} />
+    </>
+  )
+}
+
+const Owner = ({ r, c }) => <span className={r.owner_name ? '' : 'text-slate-500'} title={r.owner_name ? ownerFull(r) : r.sf_owner_name ? `${r.sf_owner_name} · Salesforce 의 원래 소유자입니다. 이 앱에는 담당자가 없습니다.` : undefined}>{c.text(r)}</span>
+const ownerCell = (key) => {
+  const c = COLUMNS.find((x) => x.key === key)
+  return (r) => <td key={key} className="whitespace-nowrap"><Owner r={r} c={c} /></td>
+}
+const CELLS = {
+  record_type: (r) => <td key="record_type" className="whitespace-nowrap"><Link className="text-info hover:underline" tabIndex={-1} to={`/sales/accounts/${r.id}`}>{r.record_type}</Link></td>,
+  name: (r) => <td key="name" className="max-w-[240px] 2xl:max-w-[330px]"><Link className="block truncate text-info hover:underline" title={r.name} to={`/sales/accounts/${r.id}`}>{r.name}</Link></td>,
+  country: (r) => <td key="country" className="max-w-[110px] 2xl:max-w-[140px] truncate" title={r.country_label ?? undefined}>{r.country_label}</td>,
+  owner_alias: ownerCell('owner_alias'),
+  updated_at: (r) => <td key="updated_at"><When v={r.updated_at} /></td>,
+  division: (r) => <td key="division" className="whitespace-nowrap">{r.division}</td>,
+  last_activity: (r) => <td key="last_activity" className="whitespace-nowrap">{fmtDateSf(r.last_activity)}</td>,
+  owner: ownerCell('owner'),
+  employees: (r) => <td key="employees" className="text-right">{r.employees?.toLocaleString()}</td>,
+}
 
 export function AccountList() {
   const { can } = useAuth()
   const meta = useMeta()
   const navigate = useNavigate()
-  const [owner, setOwner] = useOwnerFilter('accounts')
-  const [q, setQ] = useState(urlQ)
-  const [type, setType] = useState('')
-  const [region, setRegion] = useState('')
-  const [rating, setRating] = useState('')
-  const [rows, setRows] = useState([])
   const [creating, setCreating] = useState(false)
-  const [error, setError] = useState('')
-  const [sp, setSp] = useSearchParams()
-  const dormant = sp.get('view') === 'dormant'
-  const recent = addDays(-30)
-  const shown = rows.filter((a) => (region === 'foreign' ? a.is_foreign : region === 'domestic' ? !a.is_foreign : region === 'recent' ? fmtDate(a.created_at) >= recent : true))
-  const pg = usePaged(shown, 20, 'sales-accounts')
-  const load = () => api('/sales/accounts', { params: { q, owner_id: owner, account_type: type, rating } }).then(setRows).catch((e) => setError(e.message))
-  useEffect(() => { load() }, [owner, type, rating])
-
+  const [sp] = useSearchParams()
   return (
     <>
-      <ListHeader type="account" title={owner ? '담당 거래처' : '전체 거래처'}>
-        {can('sales.write') && <button className="btn-primary" onClick={() => setCreating(true)}>새 거래처</button>}
-      </ListHeader>
-      <div className="card p-0">
-        <form className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: 'var(--border)' }}
-          onSubmit={(e) => { e.preventDefault(); load() }}>
-          <Pills tabs={[['', '전체'], ['domestic', '국내'], ['foreign', '해외'], ['recent', '최근 30일 등록'], ['dormant', '휴면 거래처']]}
-            value={dormant ? 'dormant' : region} onChange={(k) => { if (k !== 'dormant') setRegion(k); setSp(k === 'dormant' ? { view: k } : {}) }} />
-          {!dormant && <span className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>{shown.length}건</span>}
-          <div className="ml-auto flex flex-wrap gap-2">
-            <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[130px]" />
-            {!dormant && <>
-            <select className="input w-[110px]" value={type} onChange={(e) => setType(e.target.value)}>
-              <option value="">모든 유형</option>
-              {Object.entries(meta?.account_types ?? {}).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-            <select className="input w-[100px]" value={rating} onChange={(e) => setRating(e.target.value)}>
-              <option value="">모든 등급</option>
-              {Object.entries(meta?.ratings ?? {}).map(([k, v]) => <option key={k} value={k}>등급 {v}</option>)}
-            </select>
-            <input className="input w-[220px]" placeholder="이름·사업자번호·업종 검색 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
-            </>}
-          </div>
-        </form>
-        {dormant ? <DormantList owner={owner} /> : <>
-        {error && <p className="px-4 pt-2 text-sm text-red-600">{error}</p>}
-        <div className="overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr><th>거래처명</th><th>유형</th><th>등급</th><th>업종</th><th>전화</th><th>담당 영업</th><th className="text-right">진행 중 영업기회</th></tr>
-            </thead>
-            <tbody>
-              {pg.rows.map((a) => (
-                <tr key={a.id} className="cursor-pointer" onClick={() => navigate(`/sales/accounts/${a.id}`)}>
-                  <td className="font-semibold text-blue-700">{a.name}{a.is_foreign && <span className="ml-1 text-[11px] font-normal text-slate-400">해외</span>}</td>
-                  <td>{meta?.account_types?.[a.account_type] ?? ''}</td>
-                  <td>{meta?.ratings?.[a.rating] ?? ''}</td>
-                  <td>{a.industry}</td>
-                  <td>{a.phone}</td>
-                  <td>{a.owner_name}</td>
-                  <td className="text-right">{a.open_count ? `${a.open_count}건 · ${moneys(a.open_amount)}` : ''}</td>
-                </tr>
-              ))}
-              {!shown.length && <tr><td colSpan={7}><Empty>거래처가 없습니다.</Empty></td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <div className="px-4 pb-2"><Pager pg={pg} /></div>
-        </>}
-      </div>
+      <ListView name="sales-accounts" type="account" url="/sales/accounts" views={VIEWS} columns={COLUMNS} cells={CELLS} haystack={haystack} numbered
+        startView={sp.get('view') === 'dormant' ? 'dormant' : null} defaultSort={{ key: 'record_type', dir: 'asc' }}
+        searchHint="모든 열과 소유자 전체 이름·사업자번호·전화·이메일·업종" empty="계정이 없습니다.">
+        {can('sales.write') && <button className="btn-primary" onClick={() => setCreating(true)}>새 계정</button>}
+      </ListView>
       {creating && <AccountForm meta={meta} onClose={() => setCreating(false)} onSaved={(id) => navigate(`/sales/accounts/${id}`)} />}
     </>
   )
@@ -121,13 +108,13 @@ export function AccountForm({ meta, onClose, onSaved }) {
     }
   }
   return (
-    <Modal title="새 거래처" onClose={onClose}>
+    <Modal title="새 계정" onClose={onClose}>
       <form onSubmit={save} className="space-y-4">
         <div>
           <div className="mb-2 text-[13px] font-bold">기본 정보 <span className="font-normal" style={{ color: 'var(--text-faint)' }}>— M.MFG 고객에도 같이 등록됩니다</span></div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2"><label className="label">거래처명 *</label><input className="input" value={c.name} onChange={setc('name')} autoFocus /></div>
-            <label className="col-span-2 flex items-center gap-1.5 text-sm"><input type="checkbox" checked={c.is_foreign} onChange={setc('is_foreign')} />해외 거래처</label>
+            <div className="col-span-2"><label className="label">계정명 *</label><input className="input" value={c.name} onChange={setc('name')} autoFocus /></div>
+            <label className="col-span-2 flex items-center gap-1.5 text-sm"><input type="checkbox" checked={c.is_foreign} onChange={setc('is_foreign')} />해외 계정</label>
             {c.is_foreign ? (
               <>
                 <div><label className="label">국가</label><input className="input" value={c.country} onChange={setc('country')} /></div>
@@ -240,27 +227,31 @@ export function AccountDetail() {
   const [modal, setModal] = useState(null) // 'profile' | 'contact' | 'opp'
   const [error, setError] = useState('')
   const load = () => api(`/sales/accounts/${id}`).then(setA).catch((e) => setError(e.message))
-  useEffect(() => { load() }, [id])
+  useEffect(() => {
+    load()
+    api(`/sales/accounts/${id}/viewed`, { method: 'POST' }).catch(() => {}) // 최근 조회 항목. 실패해도 상세는 보여 준다
+  }, [id])
   if (error) return <p className="text-sm text-red-600">{error}</p>
   if (!a) return <div className="p-4 text-slate-500">불러오는 중…</div>
   const c = a.customer
 
   return (
     <>
-      <div className="mb-2 text-[12.5px]"><Link className="text-blue-700 hover:underline" to="/sales/accounts">거래처</Link> ›</div>
+      <div className="mb-2 text-[12.5px]"><Link className="text-blue-700 hover:underline" to="/sales/accounts">계정</Link> ›</div>
       <RecordHeader type="account" title={a.name} sub={a.is_active ? null : '사용중지'}
         fields={[
-          { label: '유형', value: meta?.account_types?.[a.account_type] },
-          { label: '등급', value: meta?.ratings?.[a.rating] },
-          { label: '담당 영업', value: a.owner_name },
+          { label: '계정 레코드 유형', value: a.record_type },
+          { label: '국가', value: a.country_label },
+          { label: '사업부', value: a.division },
+          { label: '소유자', value: ownerFull(a) },
           { label: '전화', value: <Tel n={a.phone} /> },
-          { label: '업종', value: a.industry },
-          { label: '진행 중 영업기회', value: a.open_count ? `${a.open_count}건 · ${moneys(a.open_amount)}` : '없음' },
+          { label: '마지막 활동', value: fmtDateSf(a.last_activity) },
+          { label: '진행 중 기회', value: a.open_count ? `${a.open_count}건 · ${moneys(a.open_amount)}` : '없음' },
         ]}>
         {can('sales.write') && (
           <>
             <button className="btn-secondary" onClick={() => setModal('contact')}>새 연락처</button>
-            <button className="btn-secondary" onClick={() => setModal('opp')}>새 영업기회</button>
+            <button className="btn-secondary" onClick={() => setModal('opp')}>새 기회</button>
             <button className="btn-primary" onClick={() => setModal('profile')}>영업 정보 수정</button>
           </>
         )}
@@ -287,11 +278,11 @@ export function AccountDetail() {
                   </table>
                 ) : <Empty>등록한 연락처가 없습니다.</Empty>}
               </Section>
-              <Section type="opportunity" title="영업기회" count={a.opportunities.length}
+              <Section type="opportunity" title="기회" count={a.opportunities.length}
                 action={can('sales.write') && <button className="btn-secondary px-2.5 py-1 text-[12.5px]" onClick={() => setModal('opp')}>새로 만들기</button>}>
                 {a.opportunities.length ? (
                   <table className="table">
-                    <thead><tr><th>영업기회명</th><th>단계</th><th className="text-right">금액</th><th>마감일</th><th>담당</th></tr></thead>
+                    <thead><tr><th>기회명</th><th>단계</th><th className="text-right">금액</th><th>마감일</th><th>담당</th></tr></thead>
                     <tbody>
                       {a.opportunities.map((o) => (
                         <tr key={o.id} className="cursor-pointer" onClick={() => navigate(`/sales/opportunities/${o.id}`)}>
@@ -304,7 +295,7 @@ export function AccountDetail() {
                       ))}
                     </tbody>
                   </table>
-                ) : <Empty>영업기회가 없습니다.</Empty>}
+                ) : <Empty>기회가 없습니다.</Empty>}
               </Section>
               <Section type="order" title="수주" count={a.orders.length}>
                 {a.orders.length ? (
@@ -331,7 +322,7 @@ export function AccountDetail() {
                   <span className="text-[12px]" style={{ color: 'var(--text-faint)' }}>수정은 M.MFG 고객 화면(구매·회계)에서</span>
                 </div>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:gap-x-6">
-                  <Field label="거래처명">{c.name}</Field>
+                  <Field label="계정명">{c.name}</Field>
                   <Field label="정식 상호">{c.legal_name}</Field>
                   <Field label="구분">{c.is_foreign ? `해외 ${c.country ?? ''}` : '국내'}</Field>
                   <Field label="사업자번호">{c.biz_no}</Field>
@@ -347,8 +338,8 @@ export function AccountDetail() {
               <div>
                 <h3 className="mb-2 text-[14px] font-bold">영업 정보</h3>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:gap-x-6">
-                  <Field label="담당 영업">{a.owner_name}</Field>
-                  <Field label="유형">{meta?.account_types?.[a.account_type]}</Field>
+                  <Field label="담당 영업">{a.owner_name ?? (a.sf_owner_name && `없음 (Salesforce 소유자 ${a.sf_owner_name})`)}</Field>
+                  <Field label="거래 구분">{meta?.account_types?.[a.account_type]}</Field>
                   <Field label="등급">{meta?.ratings?.[a.rating]}</Field>
                   <Field label="업종">{a.industry}</Field>
                   <Field label="웹사이트">{a.website && <a className="text-blue-700 hover:underline" href={/^https?:/.test(a.website) ? a.website : `http://${a.website}`} target="_blank" rel="noreferrer">{a.website}</a>}</Field>

@@ -18,7 +18,7 @@ export function ForecastPage() {
   const pick = (t) => { sessionStorage.setItem('sales-forecast-tab', t); setTab(t) }
   return (
     <>
-      <ListHeader type="forecast" title="목표·예측" />
+      <ListHeader type="forecast" title="예측" />
       <div className="card p-0">
         <Tabs tabs={[['forecast', '매출 예측'], ['targets', '목표 대비 실적']]} value={tab} onChange={pick} />
         <div className="p-4">{tab === 'forecast' ? <Forecast /> : <Targets />}</div>
@@ -29,7 +29,7 @@ export function ForecastPage() {
 
 function CurrencySelect({ value, onChange, meta }) {
   return (
-    <select className="input w-[90px]" value={value} onChange={(e) => onChange(e.target.value)}>
+    <select className="input w-[105px]" value={value} onChange={(e) => onChange(e.target.value)}>
       {(meta?.currencies ?? ['KRW']).map((c) => <option key={c}>{c}</option>)}
     </select>
   )
@@ -52,9 +52,9 @@ function Forecast() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[140px]" />
+        <OwnerSelect value={owner} onChange={setOwner} meta={meta} className="input w-[165px]" />
         <CurrencySelect value={cur} onChange={setCur} meta={meta} />
-        <select className="input w-[110px]" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+        <select className="input w-[130px]" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
           {[1, 3, 6, 12].map((n) => <option key={n} value={n}>{n}개월</option>)}
         </select>
         <span className="text-[12px] text-slate-500">
@@ -171,12 +171,12 @@ function Targets() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <select className="input w-[100px]" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+        <select className="input w-[115px]" value={year} onChange={(e) => setYear(Number(e.target.value))}>
           {[-2, -1, 0, 1].map((d) => thisYear() + d).map((y) => <option key={y} value={y}>{y}년</option>)}
         </select>
         <CurrencySelect value={cur} onChange={setCur} meta={meta} />
-        <span className="text-[12px] text-slate-500">실적 = 그 달에 수주로 마감한 영업기회 금액 ({cur} 건만, 환산 안 함). 팀 목표를 비우면 담당자 목표 합을 씁니다.</span>
-        <div className="ml-auto flex gap-2">
+        <span className="text-[12px] text-slate-500">실적 = 그 달에 수주로 마감한 기회 금액 ({cur} 건만, 환산 안 함). 팀 목표를 비우면 담당자 목표 합을 씁니다.</span>
+        <div className="ml-auto flex flex-wrap gap-2">
           {manage && !edit && <button className="btn-primary" onClick={startEdit}>목표 입력</button>}
           {edit && <><button className="btn-secondary" onClick={() => setEdit(null)} disabled={busy}>취소</button><button className="btn-primary" onClick={save} disabled={busy}>저장</button></>}
         </div>
@@ -199,7 +199,7 @@ function Targets() {
                   <td className="whitespace-nowrap text-slate-500">목표</td>
                   {tg.map((v, i) => (
                     <td key={i} className="text-right">
-                      {edit ? <input className="input w-[88px] px-1 py-0.5 text-right text-[12px]" type="number" min="0" step="any" value={v}
+                      {edit ? <input className="input w-[105px] px-1 py-0.5 text-right text-[12px]" type="number" min="0" step="any" value={v}
                         onChange={(e) => setEdit({ ...edit, [k]: tg.map((x, j) => (j === i ? e.target.value : x)) })} />
                         : (Number(v) ? short(Number(v), cur) : '')}
                     </td>

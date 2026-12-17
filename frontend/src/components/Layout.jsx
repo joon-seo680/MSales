@@ -26,7 +26,7 @@ const savePinned = (v) => {
   try { localStorage.setItem(PIN_KEY, v ? '1' : '0') } catch { /* 무시 */ }
 }
 const RAIL = 60 // 접혔을 때 폭
-const WIDE = 232 // 펼쳤을 때 폭
+const WIDE = 252 // 펼쳤을 때 폭
 
 // 좁은 화면에서 목록 표를 카드처럼 보이게: 각 칸에 머리글 이름(data-label)을 붙여 CSS 가 '이름 값' 으로 보여 줌.
 // 입력 칸이 있는 표·옆으로 넓은 집계표는 table-keep 을 붙여 그대로(옆으로 밀어 보기)
@@ -230,7 +230,7 @@ export default function Layout({ site }) {
                       }`
                     }
                   >
-                    <Icon name={m.icon} className="h-[17px] w-[17px] flex-none" />
+                    <Icon name={m.icon} className="h-5 w-5 flex-none" />
                     {m.label}
                   </NavLink>
                 ))}

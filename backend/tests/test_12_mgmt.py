@@ -4,7 +4,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
-from common import call, check, login, material, today_kst, uniq
+from common import call, check, customer, login, material, today_kst, uniq
 
 login()
 pw = "salespass1"
@@ -56,6 +56,27 @@ l3 = call("POST", "/sales/leads", {"name": "부적격", "company": uniq("x")}, t
 call("POST", f"/sales/leads/{l3['id']}/status", {"status": "unqualified", "reason": "예산 없음"}, token=st)
 call("POST", f"/sales/leads/{l3['id']}/convert", {}, token=st, expect=400)
 check(all(x["id"] != l3["id"] for x in call("GET", "/sales/leads", token=st)), "기본 목록 = 진행 중만")
+# 목록 보기: 국가·최근 조회·읽지 않음
+v1 = call("POST", "/sales/leads", {"name": "캐나다인", "company": uniq("v"), "country": "Canada", "owner_id": u1["id"]})  # 관리자가 맡김
+v2 = call("POST", "/sales/leads", {"name": "둘째", "company": uniq("v")}, token=st)
+check(v1["country"] == "캐나다" and v1["is_unread"] and not v2["is_unread"], "남이 맡긴 리드만 읽지 않음")
+ids = lambda qs, t: [x["id"] for x in call("GET", f"/sales/leads?{qs}", token=t)]
+check(ids("view=unread", st) == [v1["id"]] and ids("status=&view=recent", st) == [], "내 읽지 않은 리드")
+call("POST", f"/sales/leads/{v1['id']}/viewed")  # 소유자가 아닌 관리자가 열면 그대로
+check(ids("view=unread", st) == [v1["id"]], "남이 열어도 읽지 않음 그대로")
+for i in (v1["id"], v2["id"], v1["id"]):
+    call("POST", f"/sales/leads/{i}/viewed", token=st)
+check(ids("status=&view=recent", st) == [v1["id"], v2["id"]] and ids("view=unread", st) == [], "최근 조회 = 최근 순·중복 없음, 열면 읽음")
+check(call("GET", f"/sales/leads/{v1['id']}", token=st)["updated_at"] == v1["updated_at"], "열어 봐도 최종 수정 일자 그대로")
+check(l3["id"] in ids("status=all", st) and l3["id"] not in ids("status=open", st), "모든 리드 = 부적격·전환도")
+call("DELETE", f"/sales/leads/{v2['id']}", token=st)
+check(ids("status=&view=recent", st) == [v1["id"]], "삭제한 리드는 최근 조회에서도 빠짐")
+from app.countries import NAMES, normalize  # noqa: E402
+for v in ("US", "usa", "U.S.A.", "United States of America", "미국"):
+    check(normalize(v) == "미국", f"국가 표기 통일 {v}")
+check(normalize("ESPAÑA") == "스페인" and normalize("Perú") == "페루" and normalize("Korea , Republic of") == "한국", "악센트·쉼표 무시")
+check(normalize("zzqx") == "zzqx" and normalize(" ") is None and all(normalize(k) == k for k in NAMES), "모르는 값은 그대로")
+call("GET", "/sales/leads?view=bad", token=st, expect=400)
 l4 = call("POST", "/sales/leads", {"name": "삭제", "company": uniq("x")}, token=st)
 call("DELETE", f"/sales/leads/{l4['id']}", token=st)
 
@@ -102,6 +123,16 @@ check(xl[:2] == b"PK", "영업기회 엑셀")
 check(call("GET", "/sales/reports/activities/excel?group=kind", token=st, raw=True)[:2] == b"PK", "활동 엑셀")
 a = call("GET", f"/sales/reports/activities?group=kind&owner_id={u1['id']}", token=st)
 check(a["groups"][0]["label"] == "통화" and a["groups"][0]["count"] == 1, "활동 보고서")
+check("note" not in a["kinds"] and a["total"] == sum(x["count"] for x in a["groups"]), "활동 보고서는 메모를 뺀다")
+check(sum(x["count"] for x in call("GET", f"/sales/reports/activities?group=account&owner_id={u1['id']}", token=st)["groups"]) == a["total"], "계정별 활동")
+# 계정·사업부 조건, 담당 없는 건
+other = customer(uniq("사업부계정"))["id"]
+call("PUT", f"/sales/accounts/{other}/profile", {"description": "메모\n사업부: ADAS해외"})
+call("POST", "/sales/opportunities", {"name": "사업부건", "customer_id": other, "close_date": ts, "amount": 10, "currency": "USD"})
+check("ADAS해외" in call("GET", "/sales/reports-meta", token=st)["divisions"], "사업부 목록")
+for cond in (f"customer_id={other}", "division=ADAS%ED%95%B4%EC%99%B8"):
+    x = call("GET", f"/sales/reports/opportunities?group=owner&{cond}", token=st)["groups"]
+    check(len(x) == 1 and x[0]["amount"] == {"USD": 10.0} and x[0]["label"] == "(담당 없음)", f"{cond}: {x}")
 
 # ---------- 할인 승인 ----------
 p1 = material(uniq("승인제품"), mtype="FG")

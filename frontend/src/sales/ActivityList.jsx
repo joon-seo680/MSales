@@ -8,7 +8,7 @@ const SIZE = 50
 export const actLink = (a) => (a.case_id ? `/sales/cases/${a.case_id}` : a.opportunity_id ? `/sales/opportunities/${a.opportunity_id}` : a.contact_id ? `/sales/contacts/${a.contact_id}`
   : a.customer_id ? `/sales/accounts/${a.customer_id}` : a.lead_id ? `/sales/leads/${a.lead_id}` : null)
 
-// 활동 전체 목록. 만 건이 넘으므로 서버에서 50건씩 나눠 받는다
+// 업무(활동 전체) 목록. 만 건이 넘으므로 서버에서 50건씩 나눠 받는다
 export function ActivityList() {
   const { can } = useAuth()
   const meta = useMeta()
@@ -33,25 +33,25 @@ export function ActivityList() {
   const total = r?.total ?? 0
   return (
     <>
-      <ListHeader type="activity" title="활동" />
+      <ListHeader type="activity" title="업무" />
       <div className="card p-0">
         <form className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: 'var(--border)' }} onSubmit={(e) => { e.preventDefault(); setOffset(0); setFind(q) }}>
           <Pills tabs={[['', '전체'], ['open', '남은 할 일'], ['overdue', '기한 지난 할 일']]} value={f.status} onChange={(k) => set({ status: k, kind: '' })} />
           <span className="text-[12.5px] text-slate-500">{total.toLocaleString()}건</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {!f.status && <select className="input w-[110px]" aria-label="종류" value={f.kind} onChange={(e) => set({ kind: e.target.value })}>
+            {!f.status && <select className="input w-[130px]" aria-label="종류" value={f.kind} onChange={(e) => set({ kind: e.target.value })}>
               <option value="">모든 종류</option>{Object.entries(meta?.activity_kinds ?? {}).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>}
-            <input className="input w-[140px]" type="date" aria-label="시작일" value={f.date_from} onChange={(e) => set({ date_from: e.target.value })} />~
-            <input className="input w-[140px]" type="date" aria-label="끝일" value={f.date_to} onChange={(e) => set({ date_to: e.target.value })} />
-            <OwnerSelect value={owner} onChange={(v) => { setOffset(0); setOwner(v) }} meta={meta} className="input w-[130px]" />
-            <input className="input w-[200px]" placeholder="제목·내용·거래처 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="input w-[165px]" type="date" aria-label="시작일" value={f.date_from} onChange={(e) => set({ date_from: e.target.value })} />~
+            <input className="input w-[165px]" type="date" aria-label="끝일" value={f.date_to} onChange={(e) => set({ date_to: e.target.value })} />
+            <OwnerSelect value={owner} onChange={(v) => { setOffset(0); setOwner(v) }} meta={meta} className="input w-[150px]" />
+            <input className="input w-[235px]" placeholder="제목·내용·계정 (Enter)" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </form>
         {error && <p className="px-4 pt-2 text-sm text-red-600">{error}</p>}
         <div className="overflow-x-auto">
           <table className="table">
-            <thead><tr><th>날짜</th><th>종류</th><th>제목</th><th>거래처·리드</th><th>관련</th><th>담당</th></tr></thead>
+            <thead><tr><th>날짜</th><th>종류</th><th>제목</th><th>계정·리드</th><th>관련</th><th>담당</th></tr></thead>
             <tbody>
               {(r?.rows ?? []).map((a) => {
                 const to = actLink(a)
@@ -72,7 +72,7 @@ export function ActivityList() {
                   </tr>
                 )
               })}
-              {r && !r.rows.length && <tr><td colSpan={6}><Empty>활동이 없습니다. 활동은 거래처·연락처·영업기회·리드·문의 화면의 '활동' 칸에서 기록합니다.</Empty></td></tr>}
+              {r && !r.rows.length && <tr><td colSpan={6}><Empty>활동이 없습니다. 활동은 계정·연락처·기회·리드·VOC 화면의 '활동' 칸에서 기록합니다.</Empty></td></tr>}
             </tbody>
           </table>
         </div>

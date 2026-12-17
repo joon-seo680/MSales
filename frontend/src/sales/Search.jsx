@@ -22,8 +22,8 @@ export function SearchPage() {
   return (
     <>
       <ListHeader type="search" title={r ? `'${q}' ${r.total.toLocaleString()}건` : '전역 검색'}>
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setSp({ q: v.trim() }) }}>
-          <input className="input w-[260px]" value={v} onChange={(e) => setV(e.target.value)} placeholder="두 글자 이상" autoFocus={!q} aria-label="검색어" /><button className="btn-primary" disabled={v.trim().length < 2}>찾기</button>
+        <form className="flex min-w-0 flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); setSp({ q: v.trim() }) }}>
+          <input className="input w-[305px]" value={v} onChange={(e) => setV(e.target.value)} placeholder="두 글자 이상" autoFocus={!q} aria-label="검색어" /><button className="btn-primary" disabled={v.trim().length < 2}>찾기</button>
         </form>
       </ListHeader>
       {error && <p className="text-sm text-red-600">{error}</p>}
