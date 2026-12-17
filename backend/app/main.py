@@ -2,6 +2,7 @@
 from contextlib import asynccontextmanager
 import logging
 import re
+import threading
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -9,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from . import config
+from . import config, pdf
 from . import targets  # noqa: F401  (첨부파일·글이 붙은 자료를 지울 때의 처리 등록)
 from .clock import today_kst
 from .database import Base, SessionLocal, engine, is_sqlite
@@ -49,6 +50,7 @@ def init_db() -> None:
 async def lifespan(_: FastAPI):
     config.check_secret_key()
     init_db()
+    threading.Thread(target=pdf.warm_up, daemon=True).start()  # 첫 PDF 가 늦지 않게, 서버 시작은 기다리지 않음
     yield
 
 

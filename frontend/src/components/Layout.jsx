@@ -295,8 +295,8 @@ export default function Layout({ site }) {
             {!narrow && user.department && <span className="badge" style={{ background: 'var(--surface-alt)', color: 'var(--text-muted)' }}>{user.department}</span>}
           </div>
         </header>
-        <main ref={mainRef} className={`${site.cardTables ? 'card-tables ' : ''}flex-1 overflow-y-auto px-3 pb-[60px] pt-3 md:px-7 md:pt-6`}>
-          <div className="mx-auto max-w-[1600px]">
+        <main ref={mainRef} className={`${site.cardTables ? 'card-tables ' : ''}flex-1 overflow-y-auto px-2 pb-[60px] pt-2 md:px-3 md:pt-3`}>
+          <div>
             <Outlet />
           </div>
         </main>

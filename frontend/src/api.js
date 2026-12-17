@@ -67,13 +67,27 @@ export const CURRENCIES = ['KRW', 'USD', 'EUR', 'JPY', 'CNY']
 export const fmtMoney = (v, cur = 'KRW') =>
   Number(v ?? 0).toLocaleString('ko-KR', { maximumFractionDigits: cur === 'KRW' ? 0 : 4 })
 
-// 인증이 필요한 파일(PDF 등)을 새 창으로 열기
+// 인증이 필요한 파일(PDF 등)을 새 창으로 열기.
+// 누르자마자 새 창부터 띄우고 다 받으면 그 창에 보여 준다 (받는 동안 아무 반응이 없어 보이지 않게)
 export async function openFile(path) {
-  const res = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${getToken()}` } })
-  if (!res.ok) throw new Error(`파일을 열 수 없습니다 (${res.status})`)
-  const url = URL.createObjectURL(await res.blob())
-  window.open(url, '_blank')
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  const win = window.open('', '_blank')
+  if (win) {
+    win.document.title = '불러오는 중'
+    win.document.body.style.cssText = 'margin:0;display:grid;place-items:center;height:100vh;font:16px sans-serif;color:#666'
+    win.document.body.textContent = '문서를 불러오는 중입니다…'
+  }
+  try {
+    const res = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${getToken()}` } })
+    if (!res.ok) throw new Error(`파일을 열 수 없습니다 (${res.status})`)
+    const url = URL.createObjectURL(await res.blob())
+    if (win) {
+      if (!win.closed) win.location.replace(url)
+    } else window.open(url, '_blank')
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (e) {
+    win?.close()
+    throw e
+  }
 }
 
 // 인증이 필요한 파일(엑셀 등) 내려받기

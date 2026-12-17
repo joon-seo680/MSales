@@ -63,6 +63,11 @@ def _chain() -> tuple:
     return tuple(out)
 
 
+def warm_up() -> None:
+    """대신 쓸 글꼴을 미리 읽어 둠 (서버를 켤 때). 안 하면 켠 뒤 처음 여는 PDF 만 느리다."""
+    _chain()
+
+
 def _font_of(ch: str) -> str | None:
     o = ord(ch)
     return next((n for n, cs in _chain() if o in cs), None)
