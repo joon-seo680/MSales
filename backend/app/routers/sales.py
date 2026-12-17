@@ -12,7 +12,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, or_, select, true
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import contains_eager, joinedload, Session
 
 from .. import config, countries
 from ..audit import log_change
@@ -339,7 +339,7 @@ def _apply_contact(db: Session, x: SalesContact, data: ContactIn) -> None:
 @router.get("/contacts")
 def list_contacts(q: str | None = None, customer_id: int | None = None, owner_id: int | None = None,
                   include_inactive: bool = False, db: Session = Depends(get_db), _: User = Depends(require("sales.read"))):
-    stmt = select(SalesContact).join(Customer).order_by(Customer.name, SalesContact.name)
+    stmt = select(SalesContact).join(Customer).options(contains_eager(SalesContact.customer)).order_by(Customer.name, SalesContact.name)
     if not include_inactive:
         stmt = stmt.where(SalesContact.is_active.is_(True))
     if customer_id:
@@ -526,7 +526,8 @@ def list_opps(q: str | None = None, stage: str | None = None, owner_id: int | No
               close_from: date | None = None, close_to: date | None = None, view: str | None = None,
               db: Session = Depends(get_db), me: User = Depends(require("sales.read"))):
     """view=recent: 내가 최근에 연 기회, 최근 순."""
-    stmt = select(SalesOpportunity).join(Customer).order_by(SalesOpportunity.close_date, SalesOpportunity.id)
+    stmt = select(SalesOpportunity).join(Customer).options(contains_eager(SalesOpportunity.customer), joinedload(SalesOpportunity.contact)) \
+        .order_by(SalesOpportunity.close_date, SalesOpportunity.id)
     if view == "recent":
         V = SalesRecentView
         stmt = stmt.join(V, (V.entity == "opportunity") & (V.entity_id == SalesOpportunity.id) & (V.user_id == me.id)) \

@@ -15,6 +15,8 @@ load_dotenv(BASE_DIR / ".env")
 DATABASE_URL = os.getenv("DATABASE_URL") or f"sqlite:///{(ROOT_DIR / 'data' / 'msales.db').as_posix()}"
 # PostgreSQL 등: 서버 시작 때 Alembic 으로 스키마를 최신으로 올림 (서버를 여러 대 띄우면 0 으로 두고 배포 때 한 번만 실행)
 DB_AUTO_MIGRATE = os.getenv("DB_AUTO_MIGRATE", "1") == "1"
+# 1 이면 DATABASE_URL 이 ERP(mmfg-erp)의 DB: 표 구조는 건드리지 않고 msales_ 로 시작하는 표만 더해 쓴다 (erp_link.py)
+ERP_LINK = os.getenv("ERP_LINK", "0") == "1"
 # 첨부파일 보관 폴더 (기본: DB 파일 옆 files/). DB 와 함께 백업하세요.
 _db_dir = (Path(DATABASE_URL.removeprefix("sqlite:///")).parent if DATABASE_URL.startswith("sqlite:///")
            else ROOT_DIR / "data")

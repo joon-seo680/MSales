@@ -16,6 +16,7 @@ from ..audit import log_change
 from ..clock import now_utc, today_kst
 from ..database import get_db
 from ..deps import PERMISSIONS, require
+from ..erp_link import cannot_create
 from ..models import (DEAL_STAGES, MO_STATUS, NON_STOCK_TYPES, PAY_BASIS, ChangeLog, Customer, Material, ProductionOrder,
                       SalesDocIssue, SalesOrder, SalesOrderInstallment, SalesPaymentTerm, SalesPaymentTermLine, User)
 from ..numbering import monthly_no
@@ -289,6 +290,8 @@ def _link(db: Session, me: User, p: ProductionOrder, oid: int | None) -> None:
 @router.post("/production-orders")
 def add_production(data: ProductionIn, db: Session = Depends(get_db), me: User = Depends(require("mo.write"))):
     """생산지시 등록 (지시확정). 이 저장소에서 흐름을 시험하기 위한 최소 기능 — 합치면 M.MFG 생산지시 화면이 대신한다."""
+    if cannot_create("production_orders"):
+        raise HTTPException(400, "생산지시는 ERP(M.MFG)의 생산지시 화면에서 등록하세요. 등록한 지시를 여기에서 수주와 연결할 수 있습니다.")
     m = db.get(Material, data.material_id)
     if not m or m.material_type in NON_STOCK_TYPES:
         raise HTTPException(400, "제품을 확인하세요.")

@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 BACKEND = HERE.parent
 PY = sys.executable
 PORT = int(os.environ.get("ERP_TEST_PORT", "8765"))  # 다른 실행과 겹치면 바꿈
+ERP = os.environ.get("ERP_TEST_ERP", "")  # mmfg-erp/backend 폴더: 그 표 구조를 가진 DB 에 ERP_LINK 로 붙여서 시험 (ERP_TEST_PG 도 필요)
 PG = os.environ.get("ERP_TEST_PG", "").rstrip("/")  # 비우면 SQLite
 
 # 같은 DB 를 함께 쓰는 묶음 (앞 테스트가 만든 자료를 뒤 테스트가 씀). 두 번째 값은 그 묶음만의 환경변수
@@ -84,7 +85,26 @@ def pg_db(i: int) -> str:
     with psycopg.connect(PG.replace("+psycopg", "") + "/postgres", autocommit=True) as c:
         c.execute(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
         c.execute(f"CREATE DATABASE {name}")
-    return f"{PG}/{name}"
+    return link_db(name) if ERP else f"{PG}/{name}"
+
+
+def link_db(name: str) -> str:
+    """ERP 의 표가 있는 DB. 권한은 실제 접속 계정(mmfg_dev)과 같게 하되, 시험이 사용자·생산지시를 만들 수 있게만 풀어 준다."""
+    import psycopg
+    subprocess.run([PY, "-c", "import app.models; from app.database import Base, engine; Base.metadata.create_all(engine)"], cwd=ERP, check=True,
+                   env={**os.environ, "DATABASE_URL": f"{PG}/{name}", "SECRET_KEY": "x" * 40, "PYTHONDONTWRITEBYTECODE": "1"})
+    with psycopg.connect(PG.replace("+psycopg", "") + "/" + name, autocommit=True) as c:
+        if not c.execute("SELECT 1 FROM pg_roles WHERE rolname = 'link_test'").fetchone():
+            c.execute("CREATE ROLE link_test LOGIN PASSWORD 'link_test'")
+        c.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO link_test")
+        c.execute("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO link_test")
+        c.execute("REVOKE SELECT ON users FROM link_test")
+        c.execute("GRANT SELECT (id, username, name, name_en, department, email, role, position, is_active, created_at, last_login_at) ON users TO link_test")
+        c.execute("ALTER TABLE users ALTER password_hash DROP NOT NULL")
+        for col in ("bom_id", "bom_version", "material_warehouse_id", "output_warehouse_id"):
+            c.execute(f"ALTER TABLE production_orders ALTER {col} DROP NOT NULL")
+        c.execute("GRANT CREATE ON SCHEMA public TO link_test")
+    return f"{PG.split('://')[0]}://link_test:link_test@{PG.split('@')[1]}/{name}"
 
 
 def main():
@@ -105,6 +125,8 @@ def main():
             db = work / f"s{i}.db"
             files = work / f"files{i}"
             env = {**base_env, "DATABASE_URL": pg_db(i) if PG else f"sqlite:///{db.as_posix()}", "FILES_DIR": str(files)}
+            if ERP:
+                env["ERP_LINK"] = "1"
             if base_env.get("FILES_BACKEND") == "s3":  # 첨부를 S3(시험용 버킷)에: 묶음마다 다른 접두어
                 env["S3_PREFIX"] = f"test{i}/files"
             env.update(MAIL_OUTBOX=str(work / f"outbox{i}"), GRAPH_SEND_AS_USER="0", **extra)  # 메일을 보내지 않고 폴더에 남김

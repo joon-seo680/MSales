@@ -4,13 +4,15 @@ from fastapi import Request
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from .config import DATABASE_URL
+from .config import DATABASE_URL, ERP_LINK
 
 is_sqlite = DATABASE_URL.startswith("sqlite")
 engine = create_engine(
     DATABASE_URL,
     # timeout: 다른 요청이 쓰는 중이면 이만큼(초) 기다렸다가 씀 (기본 5초 → 짧으면 "database is locked")
-    connect_args={"check_same_thread": False, "timeout": 30} if is_sqlite else {},
+    connect_args={"check_same_thread": False, "timeout": 30} if is_sqlite
+    else {"connect_timeout": 10} if ERP_LINK else {},
+    pool_pre_ping=ERP_LINK,  # ERP DB 를 새로 채우면 연결이 끊기므로 쓰기 전에 확인
 )
 
 # 쓰기용 엔진: 트랜잭션을 시작할 때 바로 쓰기 잠금을 잡는다 (SQLite BEGIN IMMEDIATE).

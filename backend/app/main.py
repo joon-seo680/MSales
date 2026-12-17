@@ -8,9 +8,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
 
-from . import config, pdf
+from . import config, erp_link, pdf
 from . import targets  # noqa: F401  (첨부파일·글이 붙은 자료를 지울 때의 처리 등록)
 from .clock import today_kst
 from .database import Base, SessionLocal, engine, is_sqlite
@@ -35,6 +35,8 @@ def init_db() -> None:
     if is_sqlite:  # 시험용 임시 DB
         config.ROOT_DIR.joinpath("data").mkdir(exist_ok=True)
         Base.metadata.create_all(engine)
+    elif config.ERP_LINK:  # ERP DB: 구조 변경(Alembic)을 절대 하지 않는다
+        erp_link.setup(engine, Base.metadata)
     elif config.DB_AUTO_MIGRATE:
         alembic_upgrade()
     with SessionLocal() as db:
@@ -43,6 +45,10 @@ def init_db() -> None:
         if db.scalar(select(User).limit(1)) is None and config.ADMIN_INITIAL_PASSWORD:
             db.add(User(username=config.ADMIN_USERNAME, name="관리자", role="admin",
                         password_hash=hash_password(config.ADMIN_INITIAL_PASSWORD)))
+        if config.ERP_LINK and config.ADMIN_INITIAL_PASSWORD and db.scalar(select(User).where(User.password_hash != "").limit(1)) is None:
+            # ERP 사용자의 비밀번호는 볼 수 없어 M.SALES 비밀번호를 따로 둔다. 아무도 없으면 관리자 것만 처음 값으로
+            if admin := db.scalar(select(User).where(User.username == config.ADMIN_USERNAME)):
+                admin.password_hash = hash_password(config.ADMIN_INITIAL_PASSWORD)
         db.commit()
 
 
@@ -83,6 +89,20 @@ def _operational_error(_: Request, e: OperationalError):
         return JSONResponse({"detail": "다른 사용자의 저장 작업이 길어져 처리하지 못했습니다. 잠시 뒤 다시 시도하세요."},
                             status_code=503)
     log.error("DB 오류: %s", msg)
+    return JSONResponse({"detail": "데이터베이스 오류가 발생했습니다. 관리자에게 알려 주세요."}, status_code=500)
+
+
+@app.exception_handler(ProgrammingError)
+def _programming_error(_: Request, e: ProgrammingError):
+    """ERP DB 에 붙어 쓸 때 (ERP_LINK): 접속 계정이 고칠 수 없는 자료 (ERP 사용자 등)."""
+    if getattr(e.orig, "sqlstate", None) == "42501":
+        log.warning("DB 권한 없음: %s", e.orig)
+        return JSONResponse({"detail": "이 정보는 ERP(M.MFG)에서만 등록하거나 바꿀 수 있습니다."}, status_code=403)
+    if config.ERP_LINK and getattr(e.orig, "sqlstate", None) == "42P01":  # ERP 자료를 새로 채워 msales_ 표가 사라짐 → 다시 만든다
+        log.warning("msales_ 표가 없어 다시 만듦: %s", e.orig)
+        init_db()
+        return JSONResponse({"detail": "ERP 자료가 새로 채워져 M.SALES 표를 다시 만들었습니다. 다시 시도하세요."}, status_code=503)
+    log.error("DB 오류: %s", e.orig)
     return JSONResponse({"detail": "데이터베이스 오류가 발생했습니다. 관리자에게 알려 주세요."}, status_code=500)
 
 

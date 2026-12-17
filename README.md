@@ -36,6 +36,21 @@ $src = "..\sf_migration_Data\SF이관_20261215\2_salesforce_backup"
 
 `data/` 에 실제 개인정보가 들어간다. 커밋하거나 밖으로 보내지 않는다 (`.gitignore` 에 있음).
 
+## ERP DB 연결 (`ERP_LINK=1`)
+
+ERP(mmfg-erp) 테스트 DB 를 바로 바라보게 한다. ERP 표의 구조는 바꾸지 않고, 이름이 `msales_` 로 시작하는 표와 뷰만 더해 쓴다
+(`backend/app/erp_link.py`). ERP 에 없는 표·칸은 `msales_` 표에, 시각은 뷰가 한국 시각 ↔ UTC 로 바꾼다. 운영 DB 에는 붙이지 않는다.
+
+1. 접속 계정에 새 표를 만들 권한이 있어야 한다 (`GRANT CREATE ON SCHEMA public`).
+2. `backend/.env` 에 `DATABASE_URL=postgresql+psycopg://계정:비밀번호@호스트:포트/erp` 와 `ERP_LINK=1`. 서버를 켜면 표와 뷰를 만든다.
+3. ERP 사용자의 비밀번호는 볼 수 없어 M.SALES 비밀번호를 따로 둔다. 처음에는 `ADMIN_INITIAL_PASSWORD` 가 관리자 비밀번호가 되고, 나머지는 관리자가 [사용자] 화면에서 정한다.
+
+- 사용자 등록·수정과 생산지시 등록은 ERP 에서만 된다. 거래처·리드·기회·견적·수주·활동은 양쪽에서 같은 자료를 고친다.
+- ERP 자료를 새로 채우면(`refresh_test.sh`) `msales_` 표도 지워진다. 표는 자동으로 다시 만들지만 안의 자료(비밀번호·노트·일정·프로젝트·리드 국가 등)는 사라진다.
+- ERP 가 뷰에서 쓰는 칸을 지우거나 형식을 바꾸면 뷰 때문에 막힌다. 그때는 `msales_` 뷰를 지우고 ERP 를 올린 뒤 이 서버를 다시 켠다.
+- 로컬 DB 로 되돌리기: `.env` 에서 `DATABASE_URL` 을 비우고 `ERP_LINK=0`.
+- 시험: `ERP_TEST_PG`(관리자 주소)와 `ERP_TEST_ERP`(mmfg-erp/backend 폴더)를 주고 `tests/run_tests.py`.
+
 ## 테스트
 
 ```powershell
