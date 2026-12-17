@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigationType } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import Pager, { remember, usePaged } from '../components/Pager'
@@ -8,8 +9,31 @@ import { Empty, ListHeader, urlQ } from './common'
 
 // Salesforce 모양의 목록 화면 (리드·계정이 함께 쓴다): 목록 고르기 · 모든 열 정렬 · 모든 열 검색 · 열별 필터
 
+// 고정한 목록 (사람마다·메뉴마다 하나). 이 브라우저에만 남는다
+const pins = {
+  get(k) {
+    try { return localStorage.getItem(k) } catch { return null }
+  },
+  set(k, v) {
+    try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k) } catch { /* 무시 */ }
+  },
+}
+
+// 목록 이름 옆의 핀: 누르면 지금 목록을 고정, 고정된 목록에서 다시 누르면 해제
+function PinButton({ on, onClick }) {
+  const tip = on ? '고정된 목록입니다. 누르면 고정을 해제합니다.' : '이 목록 고정: 메뉴를 누르면 이 목록이 먼저 열립니다.'
+  return (
+    <button type="button" aria-pressed={on} aria-label="이 목록 고정" title={tip} onClick={onClick}
+      className={`grid h-7 w-7 flex-none place-items-center rounded border ${on ? 'border-transparent bg-info text-white' : 'bg-white text-slate-500 hover:text-info'}`} style={on ? undefined : { borderColor: 'var(--border)' }}>
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M9 3h6l-1 7 4 4H6l4-4z" /><path d="M12 14v7" />
+      </svg>
+    </button>
+  )
+}
+
 // 목록 이름을 누르면 열리는 목록 고르기
-function ViewPicker({ views, view, onPick }) {
+function ViewPicker({ views, view, pinned, onPick }) {
   const [open, setOpen] = useState(false)
   const [find, setFind] = useState('')
   const box = useRef(null)
@@ -45,7 +69,7 @@ function ViewPicker({ views, view, onPick }) {
                 {items.map((v) => (
                   <button key={v.key} type="button" aria-current={v.key === view.key || undefined} onClick={() => pick(v)}
                     className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 focus:bg-slate-100 ${v.key === view.key ? 'bg-slate-100' : ''}`}>
-                    <span className="w-4 flex-none text-center">{v.key === view.key ? '✓' : ''}</span>{v.label}
+                    <span className="w-4 flex-none text-center">{v.key === view.key ? '✓' : ''}</span><span>{v.label}{v.key === pinned && <span className="text-slate-500"> (고정 목록)</span>}</span>
                   </button>
                 ))}
               </div>
@@ -120,7 +144,17 @@ function FilterPanel({ id: pid, columns, rows, filters, setFilter }) {
 export default function ListView({ name, type, url, views, columns: baseColumns, cells, haystack, searchHint, defaultSort, startView, numbered, empty, children }) {
   const { user } = useAuth()
   const linked = urlQ() // 전체 검색에서 넘어오면 모든 자료에서 그 검색어로만 찾는다
-  const [viewKey, setViewKey] = useState(() => startView || (linked ? 'all' : remember.get(`${name}:view`)) || views[0].key)
+  const back = useNavigationType() === 'POP' // 뒤로 가기·새로고침이면 보던 목록, 메뉴로 들어오면 고정한 목록부터
+  const pinKey = `${name}:pin:${user.id}`
+  const [pinned, setPinned] = useState(() => { const k = pins.get(pinKey); return views.some((v) => v.key === k) ? k : null })
+  const [viewKey, setViewKey] = useState(() => {
+    if (startView || linked) return startView || 'all'
+    const last = remember.get(`${name}:view`)
+    if (!pinned || (back && last)) return last || views[0].key
+    if (last !== pinned) { remember.set(`${name}:view`, pinned); remember.set(`page:${name}`, '1') }
+    return pinned
+  })
+  const togglePin = () => { const k = pinned === viewKey ? null : viewKey; pins.set(pinKey, k); setPinned(k) }
   const view = views.find((v) => v.key === viewKey) ?? views[0]
   const columns = view.columns ?? baseColumns
   const [q, setQState] = useState(() => linked || remember.get(`${name}:q`) || '')
@@ -164,7 +198,7 @@ export default function ListView({ name, type, url, views, columns: baseColumns,
   const pid = `${name}-filters`
   return (
     <>
-      <ListHeader type={type} title={<ViewPicker views={views} view={view} onPick={pickView} />}>{children}</ListHeader>
+      <ListHeader type={type} title={<span className="flex items-center gap-2"><ViewPicker views={views} view={view} pinned={pinned} onPick={pickView} /><PinButton on={pinned === view.key} onClick={togglePin} /></span>}>{children}</ListHeader>
       <div className="card p-0">
         {view.render ? view.render() : <>
         <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: 'var(--border)' }}>

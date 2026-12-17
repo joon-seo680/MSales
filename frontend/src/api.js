@@ -67,6 +67,19 @@ export const CURRENCIES = ['KRW', 'USD', 'EUR', 'JPY', 'CNY']
 export const fmtMoney = (v, cur = 'KRW') =>
   Number(v ?? 0).toLocaleString('ko-KR', { maximumFractionDigits: cur === 'KRW' ? 0 : 4 })
 
+// PDF 를 새 창 안에 끼워 넣어 보여 주기. 창 주소를 PDF 로 바꾸면 Acrobat 확장 프로그램이 가로채
+// 한참 멈추거나 흐릿하게 나오므로, 브라우저에 든 PDF 보기가 바로 그리게 한다 (휴대폰은 끼워 넣기가 안 돼 쓰지 않음)
+function showPdf(win, url, res) {
+  const cd = res.headers.get('content-disposition') ?? ''
+  const name = decodeURIComponent(cd.match(/filename\*=UTF-8''([^;]+)/i)?.[1] ?? cd.match(/filename="?([^";]+)/)?.[1] ?? '문서')
+  const frame = win.document.createElement('iframe')
+  frame.src = url
+  frame.title = name
+  frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0'
+  win.document.title = name
+  win.document.body.replaceChildren(frame)
+}
+
 // 인증이 필요한 파일(PDF 등)을 새 창으로 열기.
 // 누르자마자 새 창부터 띄우고 다 받으면 그 창에 보여 준다 (받는 동안 아무 반응이 없어 보이지 않게)
 export async function openFile(path) {
@@ -79,9 +92,12 @@ export async function openFile(path) {
   try {
     const res = await fetch(`/api${path}`, { headers: { Authorization: `Bearer ${getToken()}` } })
     if (!res.ok) throw new Error(`파일을 열 수 없습니다 (${res.status})`)
-    const url = URL.createObjectURL(await res.blob())
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
     if (win) {
-      if (!win.closed) win.location.replace(url)
+      if (win.closed) return
+      if (blob.type.includes('pdf') && navigator.pdfViewerEnabled && !window.matchMedia('(pointer: coarse)').matches) showPdf(win, url, res)
+      else win.location.replace(url)
     } else window.open(url, '_blank')
     setTimeout(() => URL.revokeObjectURL(url), 60_000)
   } catch (e) {
